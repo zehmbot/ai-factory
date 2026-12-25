@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI factory office</title>
+<meta name="claude:search" content="Clickable pixel art mockup of an AI agent office. Orange block characters with role outfits work in their own rooms, gather in a big meeting room to present an idea, and wait for a person to approve it. Includes web app, mobile app and game crews and a character sheet. Similar to an office simulator or tycoon game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600&family=Work+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--or:#d87757;--ink:#1d1619;--pale:#d3e9ee;--sun:#ffcf5c;--line:#e3dcd9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--or);color:var(--ink);font:16px/1.5 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,nav button,.room b,.who b{font-family:"Pixelify Sans","Courier New",monospace;font-weight:600;line-height:1.1;margin:0;font-variant-ligatures:none}
+h1{font-size:clamp(32px,5vw,44px)}h2{font-size:28px}h3{font-size:21px}p{margin:0}
+.wrap{max-width:1240px;margin:auto;padding:0 max(16px,2vw)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:0;padding:8px 18px;background:var(--ink);color:#fff;font-weight:600}
+button.alt{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between;padding-block:24px 16px}
+header label{display:grid;font-size:14px;font-weight:500}
+select{height:44px;border:0;background:#fff;padding:0 12px;font-weight:600;max-width:100%}
+nav{display:flex;gap:4px}
+nav button{background:none;color:var(--ink);font-size:20px;padding:8px 14px}
+nav button[aria-current=page]{background:var(--ink);color:#fff}
+.line{display:flex;list-style:none;margin:0;padding:0;gap:4px;font-size:14px;font-weight:500;overflow-x:auto}
+.line li{flex:1 0 auto;padding:6px 10px;background:#e59b80;text-align:center}
+.line .done{background:var(--ink);color:#fff}.line .now{background:var(--sun)}
+.ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--sun);padding:12px 16px;margin-top:16px}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;padding-block:16px 40px}
+.room{padding:0;background:#fff;color:var(--ink);text-align:left;display:flex;flex-direction:column;font-weight:400;min-height:0;box-shadow:0 0 0 4px var(--ink)}
+.room>span{padding:10px 14px 14px;display:grid;gap:2px;font-size:15px;line-height:1.35}
+.room b{font-size:20px}.room.stuck>span{background:var(--sun)}
+.stage{display:block;overflow:hidden;width:100%;background:#222}
+canvas{display:block;image-rendering:pixelated}
+@media(hover:hover){.room:hover{box-shadow:0 0 0 4px #fff}}
+.big{box-shadow:0 0 0 4px var(--ink);margin-top:16px}
+.names{display:grid;grid-template-columns:repeat(5,1fr);background:var(--ink);color:#fff;font-size:14px;line-height:1.2;text-align:center;font-weight:500}
+.names span{padding:8px 4px}
+.talk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;padding-block:16px 40px}
+.panel{background:#fff;padding:20px;box-shadow:0 0 0 4px var(--ink);display:flex;flex-direction:column;gap:14px}
+.panel ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.chat{display:grid;gap:10px;max-height:340px;overflow:auto;align-content:start}
+.chat p{padding:8px 12px;background:var(--pale);max-width:92%;overflow-wrap:anywhere}
+.chat p.you{background:var(--or);justify-self:end}
+.chat b{display:block;font-size:14px}
+form,.acts{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 180px;height:44px;border:2px solid var(--ink);padding:0 12px;background:#fff;font-size:16px}
+.acts{margin-top:auto}
+.cast{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;padding-block:16px 40px}
+@media(max-width:900px){.cast{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){.cast{grid-template-columns:repeat(2,1fr)}.who:last-child{grid-column:1/-1}}
+.who{background:#fff;box-shadow:0 0 0 4px var(--ink)}
+.who div{padding:10px 12px 14px;font-size:14px;line-height:1.35}.who b{display:block;font-size:18px}
+dialog{border:4px solid var(--ink);padding:0;width:min(460px,calc(100vw - 32px));color:var(--ink);background:#fff}
+dialog::backdrop{background:#1d1619b0}
+dialog .in{padding:18px;display:grid;gap:14px}
+.note{font-size:14px;padding-bottom:28px}
+[hidden]{display:none!important}
+@media(min-width:1000px){.rooms.three{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){.names{font-size:13px;letter-spacing:-.04em}.names span{padding:8px 1px}nav{width:100%}nav button{flex:1 0 auto;padding:8px 6px;font-size:17px}header{padding-top:16px}}
+</style></head><body>
+<div class="wrap">
+<header><h1>AI factory</h1>
+<nav aria-label="Views"><button data-v="offices">Offices</button><button data-v="meeting">Meeting room</button><button data-v="characters">Characters</button></nav>
+<label>Project<select id="proj"></select></label></header>
+<ol class="line" id="line" aria-label="Stage of the new idea"></ol>
+
+<main>
+<section id="v-offices">
+ <div class="ask" id="ask"><p id="askt"></p><button id="join">Join the meeting</button></div>
+ <div class="rooms" id="rooms"></div>
+</section>
+
+<section id="v-meeting" hidden>
+ <div class="big"><span class="stage" id="mstage"><canvas id="mc" role="img" aria-label="Meeting room"></canvas></span><div class="names" id="names"></div></div>
+ <div class="talk">
+  <div class="panel"><h2 id="pt"></h2><p id="pd"></p><ul id="pl"></ul><p id="pc"></p>
+   <div class="acts"><button id="yes">Approve</button><button class="alt" id="chg">Ask for changes</button><button id="again" hidden>Call the team back in</button></div></div>
+  <div class="panel"><h2>Discussion</h2><div class="chat" id="chat" aria-live="polite" tabindex="0" aria-label="Discussion"></div>
+   <form id="f"><input id="msg" aria-label="Message to the team" placeholder="Say something to the team" autocomplete="off"><button>Send</button></form></div>
+ </div>
+</section>
+
+<section id="v-characters" hidden><div class="cast" id="cast"></div></section>
+</main>
+<p class="note">Design mockup. The projects, tasks and replies are samples, and no AI is running.</p>
+</div>
+
+<dialog id="dlg" aria-labelledby="dn"><span class="stage"><canvas id="dc"></canvas></span><div class="in"><h2 id="dn"></h2><p id="dt"></p><ul id="dl" style="margin:0;padding-left:20px"></ul>
+<form id="df"><input id="dm" aria-label="Message to this worker" autocomplete="off"><button>Send</button></form><button class="alt" id="dx">Close</button></div></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const INK='#1d1619',WH='#ffffff',OR='#d87757',PALE='#d3e9ee',SUN='#ffcf5c',BL='#3f86a6',DK='#26323d',RED='#c23b3b',GR='#58a06c',WD='#9a6248',WD2='#6b4233',GY='#8f8c99',PU='#6a539c',CR='#fbeccb';
+let g;
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),w,h)};
+
+/* Clawd, pixel for pixel from clawd.jpg: 12x8 body, 2x2 arms, 1px legs, 1x2 eyes */
+function clawd(x,y,o={}){
+  x=Math.floor(x);const c=o.body||OR,b=o.bob?1:0,[l,r]=o.arms||[0,0],t=o.t||0;
+  for(const q of[3,5,10,12])R(x+q,y+7,1,3,c);
+  y-=b;R(x+2,y,12,8,c);R(x,y+5+l,2,2,c);R(x+14,y+5+r,2,2,c);
+  const shut=t%34===33,d=o.look||0;
+  for(const q of[4,11])shut?R(x+q+d,y+3,1,1,INK):R(x+q+d,y+2,1,2,INK);
+  o.hat&&o.hat(x,y,t,d);
+}
+const hat={
+ research(x,y,t){R(x+7,y-2,2,2,INK);R(x+6,y-6,4,4,t%16<11?SUN:WH);R(x+7,y-7,2,1,t%16<11?SUN:WH)},
+ pm(x,y){R(x+1,y-1,14,1,INK);R(x+3,y-2,10,1,RED);R(x+3,y-4,10,2,INK);R(x+4,y-5,8,1,INK)},
+ cto(x,y,t,d){for(const q of[2,9]){R(x+q,y+1,5,5,INK);R(x+q+1,y+2,3,3,WH);R(x+q+2+d,y+3,1,t%34===33?1:2,INK)}R(x+7,y+3,2,1,INK)},
+ design(x,y){R(x+2,y-1,11,1,BL);R(x+3,y-3,10,2,BL);R(x+8,y-4,1,1,BL)},
+ front(x,y){R(x+1,y-1,14,1,INK);R(x+1,y,1,1,INK);R(x+14,y,1,1,INK);R(x,y+1,2,4,BL);R(x+14,y+1,2,4,BL)},
+ back(x,y){R(x+2,y-1,12,2,GY);R(x+3,y-3,10,2,GY);R(x+7,y-5,2,2,WH);R(x+2,y,12,1,INK)},
+ test(x,y,t,d){R(x+2,y+2,12,1,INK);for(const q of[3,9]){R(x+q,y+1,4,4,INK);R(x+q+1,y+2,2,2,PALE);R(x+q+1+(d>0?1:0),y+2,1,2,BL)}R(x+2,y+5,3,3,WH);R(x+11,y+5,3,3,WH)},
+ review(x,y){R(x,y-1,16,1,WD2);R(x+4,y-5,8,4,WD);R(x+4,y-2,8,1,INK)},
+ mobile(x,y){R(x+3,y-3,10,3,RED);R(x,y-1,4,1,RED);R(x+7,y-4,2,1,WH)},
+ release(x,y){R(x+3,y-4,10,3,WH);R(x+2,y-1,12,1,INK);R(x+7,y-3,2,1,SUN);R(x+1,y+2,1,3,INK);R(x+1,y+5,4,1,INK)},
+ gamed(x,y){R(x+1,y-1,14,1,PU);R(x+4,y-3,8,2,PU);R(x+6,y-5,5,2,PU);R(x+8,y-7,2,2,PU);R(x+7,y-3,1,1,SUN);R(x+9,y-5,1,1,SUN)},
+ level(x,y){R(x+1,y-1,14,1,SUN);R(x+3,y-3,10,2,SUN);R(x+7,y-4,2,1,SUN);R(x+7,y-3,2,2,WH)},
+ tech(x,y){R(x+6,y-4,4,4,PU);R(x+7,y-5,2,1,PU);R(x+3,y+5,1,1,BL);R(x+10,y+6,2,1,SUN)},
+ gdev(x,y){R(x+2,y,12,1,RED);R(x+14,y,2,1,RED);R(x+15,y+1,1,2,RED);R(x+5,y+5,6,3,INK);R(x+6,y+6,1,1,WH);R(x+9,y+6,1,1,RED)},
+ you(x,y){R(x+4,y-1,8,1,SUN);for(const q of[4,7,8,11])R(x+q,y-3,1,2,SUN)}
+};
+
+/* furniture */
+const desk=(x,w)=>{R(x,42,w,2,WD);R(x+1,44,w-2,7,WD2);R(x+w/2-5,46,10,1,WD)};
+const scr=(x,y,w,h,c=DK)=>{R(x-1,y-1,w+2,h+2,INK);R(x,y,w,h,c)};
+const plant=(x,y=47)=>{R(x+1,y-9,1,5,GR);R(x+3,y-11,1,7,GR);R(x+5,y-8,1,4,GR);R(x,y-7,2,2,GR);R(x+4,y-10,2,2,GR);R(x,y-4,7,1,WD2);R(x+1,y-3,5,3,WD)};
+const keys=(x)=>{R(x,40,10,2,INK);R(x+1,40,8,1,GY)};
+const mug=x=>{R(x,39,3,3,WH);R(x+3,40,1,1,WH)};
+const rack=(x,t,n=0)=>{R(x,12,13,36,INK);for(let i=0;i<6;i++){R(x+1,14+i*5,11,3,DK);R(x+2,15+i*5,1,1,(t+i*3+n)%7<4?GR:DK);R(x+4,15+i*5,1,1,(t*2+i*5+n)%9<4?SUN:DK);R(x+7,15+i*5,4,1,GY)}};
+const type=t=>t%2?[-1,0]:[0,-1];
+const mid=W=>W/2-8;
+
+/* one office per role: n name, d doing, o outfit, x position, a arms, b behind, f in front */
+const ROLE={
+research:{n:'Trend Researcher',o:'Idea bulb',x:W=>W/2+6,a:t=>t%12<4?[-3,0]:[0,0],look:-1,
+ b(W,t){const x=W/2-29;R(x-1,5,34,26,WD2);R(x,6,32,24,'#d8aa7c');const n=2+Math.floor(t/12)%5;[[2,2,WH],[12,3,SUN],[22,2,PALE],[4,13,PALE],[14,14,WH],[23,13,SUN]].forEach(([a,b,c],i)=>{if(i<n){R(x+a,6+b,7,7,c);R(x+a+3,6+b,1,1,RED);R(x+a+1,8+b+1,5,1,GY);R(x+a+1,8+b+3,3,1,GY)}});plant(W-9)}},
+pm:{n:'Product Manager',o:'Bowler hat with a red band',x:W=>W/2+12,a:t=>t%20<6?[-3,0]:[0,0],look:-1,
+ b(W,t){const x=W/2-32;R(x-1,5,42,26,GY);R(x,6,40,24,WH);for(const q of[13,26])R(x+q,7,1,22,GY);[[SUN,2],[BL,15],[GR,28]].forEach(([c,a])=>R(x+a,8,9,1,c));const s=Math.floor(t/20)%3;[[2,11],[2,17],[15,11],[28,11],[28,17]].forEach(([a,b])=>R(x+a,b,9,4,PALE));R(x+[2,15,28][s],23,9,4,SUN)},
+ f(W){R(W/2+26,38,5,7,WD);R(W/2+27,39,3,5,WH)}},
+cto:{n:'CTO',o:'Big round glasses',x:W=>W/2+9,a:t=>t%10<5?[-3,0]:[-2,0],look:-1,
+ b(W,t){const x=W/2-31;R(x-1,5,38,26,GY);R(x,6,36,24,WH);const n=Math.floor(t/6)%9;[[3,3,8,5,BL],[14,3,8,5,OR],[25,3,8,5,BL],[14,15,8,5,INK]].forEach((q,i)=>{if(n>i*2)R(x+q[0],6+q[1],q[2],q[3],q[4])});[[11,11,3,1],[22,11,3,1],[17,14,1,7]].forEach((q,i)=>{if(n>i*2+1)R(x+q[0],q[1],q[2],q[3],INK)});R(W-9,20,9,28,WD2);for(let i=0;i<4;i++){R(W-8,21+i*7,2,5,RED);R(W-6,22+i*7,2,4,BL);R(W-4,21+i*7,2,5,SUN)}}},
+design:{n:'UI Designer',o:'Blue beret',x:W=>W/2+5,a:t=>[t%4<2?-3:-1,0],look:-1,
+ b(W,t){const x=W/2-23;R(x+3,30,2,18,WD2);R(x+17,30,2,18,WD2);R(x-1,6,24,26,WD);R(x,7,22,24,WH);const p=t%150,rows=['............','............','.OOOOOOOOOO.','.OOKOOOOKOO.','.OOKOOOOKOO.','.OOOOOOOOOO.','OOOOOOOOOOOO','.OOOOOOOOOO.','..O.O..O.O..','BBBBBBBBBBBB'];let i=0;rows.forEach((r,a)=>[...r].forEach((c,b)=>{if(c!=='.'&&i++<p)R(x+5+b,13+a,1,1,c==='O'?OR:c==='K'?INK:BL)}));R(W-13,42,11,6,WD);[RED,SUN,BL].forEach((c,i)=>R(W-12+i*3,39,2,3,c))},
+ f(W,t){const y=t%4<2?37:39;R(W/2+1,y,4,1,WD2);R(W/2-1,y,2,1,BL)}},
+front:{n:'Frontend Developer',y:33,o:'Headphones',x:mid,a:type,
+ b(W,t){const x=W/2-24;scr(x,5,48,21,WH);R(x,5,48,3,GY);[RED,SUN,GR].forEach((c,i)=>R(x+1+i*2,6,1,1,c));const n=Math.floor(t/8)%8;[[2,10,44,4,OR],[2,16,13,8,PALE],[17,16,13,8,PALE],[32,16,14,8,PALE],[4,18,6,2,BL],[19,18,6,2,BL],[34,18,6,2,BL]].forEach((q,i)=>{if(i<n)R(x+q[0],q[1],q[2],q[3],q[4])});plant(1)},
+ f(W){desk(W/2-18,36);keys(W/2-5);mug(W/2+11)}},
+back:{n:'Backend Developer',y:33,o:'Grey beanie',x:mid,a:type,
+ b(W,t){rack(2,t);rack(W-15,t,4);const x=W/2-18;scr(x,6,36,19);for(let i=0;i<5;i++){const k=(i+Math.floor(t/5));R(x+2,8+i*3,2,1,GR);R(x+5,8+i*3,6+(k*7)%22,1,k%4===0?SUN:PALE)}},
+ f(W){desk(W/2-15,30);keys(W/2-5)}},
+test:{n:'Test Engineer',y:32,o:'Goggles and lab coat',x:mid,a:t=>t%12<3?[0,-2]:[0,0],look:0,
+ b(W,t){R(W/2-20,5,40,17,INK);R(W/2-19,6,38,15,DK);const ok=Math.floor(t/24)%4!==3;for(let i=0;i<4;i++){R(W/2-16,8+i*3,18,1,GY);R(W/2+5,8+i*3,2,1,i===3&&!ok?RED:GR)}const x=W/2+10;if(ok){R(x,13,2,2,GR);R(x+2,15,2,2,GR);R(x+4,11,2,4,GR)}else{R(x,10,2,2,RED);R(x+4,10,2,2,RED);R(x+2,12,2,2,RED);R(x,14,2,2,RED);R(x+4,14,2,2,RED)}},
+ f(W,t){R(0,42,W,8,INK);R(0,43,W,1,GY);for(let i=0;i<W;i+=6)R((i+t)%W,46,2,2,GY);for(let i=-1;i<W/24+1;i++){const x=i*24+t%24;R(x,37,7,5,WD);R(x+3,37,1,5,SUN)}}},
+review:{n:'Code Reviewer',o:'Detective hat',x:W=>W/2+4,a:t=>[-2,0],look:-1,
+ b(W,t){const x=W/2-24;R(x,4,22,44,WH);R(x-1,3,24,2,GY);for(let i=0;i<13;i++){const k=i+Math.floor(t/6);R(x+2+(k%3)*2,7+i*3,5+(k*5)%10,1,k%6===0?RED:k%4===0?BL:GY)}R(W-13,28,11,20,WD);for(let i=0;i<3;i++){R(W-12,30+i*6,9,4,WD2);R(W-9,31+i*6,3,1,SUN)}},
+ f(W,t){const x=W/2-8,y=30+Math.round(Math.sin(t/6)*3);R(x+1,y,5,1,INK);R(x+1,y+6,5,1,INK);R(x,y+1,1,5,INK);R(x+6,y+1,1,5,INK);R(x+1,y+1,5,5,PALE);R(x+2,y+2,2,1,WH);R(x+7,y+6,2,2,WD2);R(x+9,y+8,2,2,WD2)}},
+mobile:{n:'Mobile App Builder',o:'Backwards red cap',x:W=>W/2+4,a:t=>t%10<4?[-3,0]:[0,0],look:-1,
+ b(W,t){const x=W/2-21;R(x,4,21,42,INK);R(x+2,7,17,34,WH);R(x+8,43,5,1,GY);const s=Math.floor(t/20)%3;R(x+2,7,17,6,[OR,BL,PU][s]);if(s===0)for(let i=0;i<4;i++)R(x+4,16+i*6,13,4,PALE);if(s===1){R(x+5,17,11,11,SUN);R(x+4,32,13,5,BL)}if(s===2)for(let i=0;i<7;i++)R(x+4+i*2,38-(i*5)%14-4,1,(i*5)%14+4,PU);plant(W-9)}},
+release:{n:'Mobile Release Engineer',o:'Captain cap and headset',x:W=>W/2+7,a:t=>t%16<8?[0,0]:[-2,-2],look:-1,
+ b(W,t){const x=W/2-20,k=t%64,y=k>44?-(k-44)*3:0;R(x-6,46,28,2,INK);R(x-6,14,3,32,GY);for(let i=0;i<7;i++)R(x-3,16+i*4,3,1,GY);R(x+5,10+y,6,3,RED);R(x+4,13+y,8,24,WH);R(x+6,18+y,4,4,BL);R(x+2,30+y,2,8,RED);R(x+12,30+y,2,8,RED);R(x+5,37+y,6,2,INK);if(k>34){R(x+5,39+y,6,4,SUN);R(x+6,43+y,4,k%2?4:2,OR)}scr(W-14,8,12,8);R(W-11,10,6,4,k>34?GR:SUN)}},
+gamed:{n:'Game Designer',y:33,o:'Wizard hat',x:mid,a:t=>t%14<5?[-3,0]:[0,-2],
+ b(W,t){R(W/2-25,5,50,18,WD2);R(W/2-24,6,48,16,CR);const p=[[4,11],[10,8],[17,12],[24,9],[31,13],[38,9],[43,13]];p.forEach(([a,b],i)=>{if(i<Math.floor(t/7)%9)R(W/2-24+a,6+b-4,2,2,i===6?RED:WD)});R(W/2-22,17,5,3,GR);R(W/2+9,8,6,3,BL)},
+ f(W,t){desk(W/2-20,40);const a=t%14<3?-3:0;R(W/2-14,38+a,4,4,WH);R(W/2-13,39+a,1,1,INK);R(W/2-11,41+a,1,1,INK);R(W/2+9,39,2,3,RED);R(W/2+13,39,2,3,BL)}},
+level:{n:'Level Designer',o:'Hard hat',x:W=>W/2+9,a:t=>t%8<4?[-4,0]:[-2,0],look:-1,
+ b(W,t){const x=W/2-32;scr(x,5,38,30,'#9fd2df');const n=Math.floor(t/5)%16;for(let i=0;i<Math.min(n,10);i++){R(x+i*4,31,3,4,WD);R(x+i*4,31,3,1,GR)}[[10,24],[14,24],[22,18],[26,18],[30,18]].forEach(([a,b],i)=>{if(n>10+i)R(x+a,5+b-5,3,3,SUN)});R(x+3,28,3,3,OR);R(W-10,42,8,6,WD);R(W-9,36,6,6,SUN)}},
+tech:{n:'Technical Artist',o:'Purple mohawk, paint marks',x:W=>W/2+6,a:t=>t%6<3?[-2,0]:[-1,0],look:-1,
+ b(W,t){const x=W/2-26;scr(x,5,28,26);const cx=x+14,cy=18,l=t/8;for(let a=-9;a<=9;a++)for(let b=-9;b<=9;b++)if(a*a+b*b<82){const s=(a*Math.cos(l)+b*-.8)/9;R(cx+a,cy+b,1,1,s>.55?SUN:s>.05?OR:s>-.5?'#a9523a':'#5e2e27')}R(x+10,32,8,14,GY);R(x+4,46,20,2,INK);plant(W-9)}},
+gdev:{n:'Game Developer',o:'Red headband, controller',x:W=>W/2+4,a:t=>[t%2?-1:0,t%2?0:-1],look:-1,
+ b(W,t){const x=W/2-24;R(x,4,24,44,PU);R(x+2,6,20,4,SUN);scr(x+3,13,18,15);const j=[0,1,3,4,4,3,1,0][t%16>7?0:t%16];R(x+3,26,18,2,GR);R(x+6,23-j,4,3,OR);R(x+20-(t%16),23,2,3,RED);R(x+2,31,20,4,INK);R(x+5,29,1,3,GY);R(x+4,28,3,2,RED);R(x+13,32,2,1,SUN);R(x+17,32,2,1,BL);plant(W-9)}}
+};
+for(const k in ROLE)ROLE[k].hat=hat[k];
+
+const H=54;
+function room(k,W,t,s){
+  const q=ROLE[k],i=Object.keys(ROLE).indexOf(k);
+  R(0,0,W,46,i%2?CR:PALE);R(0,44,W,2,WH);R(0,46,W,8,'#4b3a44');for(let x=4;x<W;x+=14)R(x,49,8,1,'#5c4954');
+  q.b&&q.b(W,s==='stuck'?0:t);
+  if(s!=='away'){const st=s==='stuck';clawd(q.x(W),q.y||38,{hat:q.hat,t,bob:!st&&t%8<4,arms:st?[0,0]:q.a(t),look:st?0:q.look||0});
+    if(st){const x=Math.floor(q.x(W))+16,y=(q.y||38)-(t%8<4?16:17);R(x,y,9,10,INK);R(x+1,y+1,7,8,WH);R(x+4,y+2,1,4,RED);R(x+4,y+7,1,1,RED);R(x-1,y+9,2,2,INK)}}
+  q.f&&q.f(W,s==='working'?t:0);
+  if(s==='away'){g.fillStyle='#1d1619a8';g.fillRect(0,0,W,H)}
+}
+const MH=74;
+function meeting(W,t,on,who,talk){
+  R(0,0,W,60,BL);R(0,56,W,2,WH);R(0,58,W,16,'#4b3a44');
+  if(W>170)for(const x of[8,W-50]){R(x-1,7,44,28,WH);R(x,8,42,26,'#9fd2df');[[2,14,8],[11,8,7],[19,17,9],[29,11,10]].forEach(([a,h,w])=>{R(x+a,34-h,w,h,DK);for(let i=0;i<h-3;i+=3)R(x+a+2,36-h+i,2,1,(i+a+Math.floor(t/20))%4?SUN:DK)});R(x+20,8,1,26,WH)}
+  const sx=W/2-28;scr(sx,5,56,28,on?WH:DK);
+  if(on){R(sx,5,56,5,OR);R(sx+4,13,18,16,PALE);R(sx+9,15,8,6,SUN);R(sx+10,14,6,8,SUN);R(sx+11,22,4,2,SUN);R(sx+11,25,4,2,INK);[24,18,21,12].forEach((w,i)=>R(sx+27,14+i*4,w,2,i?GY:INK))}
+  const n=who.length;who.forEach((k,i)=>{const x=(i+.5)*W/n-8,sp=on&&talk===k;
+    R(x-1,41,18,20,INK);R(x,42,16,18,WD2);
+    if(!on&&k!=='you')return;
+    clawd(x,46,{hat:hat[k],t:t+i*7,body:k==='you'?WH:OR,bob:sp?t%4<2:(t+i*3)%16<8,arms:sp?(t%6<3?[-3,0]:[0,-3]):[0,0]});
+    if(sp&&k!=='you'){const y=33;R(x+12,y,13,7,INK);R(x+13,y+1,11,5,WH);for(let j=0;j<3;j++)if(t%8>j*2)R(x+15+j*3,y+3,1,1,INK);R(x+12,y+7,2,1,INK)}});
+  R(3,56,W-6,3,WD);R(3,59,W-6,7,WD2);R(8,66,3,6,INK);R(W-11,66,3,6,INK);
+  if(on)for(let i=0;i<n;i++){const x=(i+.5)*W/n;R(x-14,54,3,2,WH);R(x+8,55,6,1,WH)}
+}
+
+/* crisp scaling: the canvas holds art pixels, CSS shows each as a whole number of screen pixels */
+function fit(c,s,h){const d=devicePixelRatio||1,k=Math.max(1,Math.round(s*d)),w=c.parentElement.clientWidth;if(!w)return 0;const W=Math.ceil(w*d/k);if(c.width!==W||c.height!==h){c.width=W;c.height=h}c.style.width=W*k/d+'px';c.style.height=h*k/d+'px';g=c.getContext('2d');return W}
+
+const base=['research','pm','cto'];
+const P={
+web:{n:'Barber bookings (web app)',c:[...base,'design','front','back','test','review'],m:[...base,'design'],
+ idea:'Booking reminders',d:'Text customers the day before their haircut so fewer of them forget.',l:['One reminder, sent 24 hours before','Customer can confirm or cancel from the message','Owner can turn it off'],cost:'Next step: the CTO plans how to build it.',
+ say:[['research','Missed appointments are the top complaint in the shop reviews I read.'],['pm','I kept it to one message and two buttons. That is enough to test the idea.'],['cto','We already store the booking time, so this is a small change.'],['design','I have a draft of the message and the on/off switch. Shall we go?']],
+ task:{research:'Pinning up ideas from shop reviews',pm:'Sorting tasks for the calendar page',cto:'Drawing how bookings are stored',design:'Painting the new home page',front:'Building the calendar page',back:'Needs you: which email service should I use?',test:'Testing the sign-in page',review:'Reading the calendar code'},stuck:'back'},
+mobile:{n:'Habit tracker (mobile app)',c:[...base,'design','mobile','release','test','review'],m:[...base,'design'],
+ idea:'Streak freeze',d:'Let people miss one day a week without losing their streak.',l:['One free miss each week','Shown as a snowflake on the calendar','No payment involved'],cost:'Next step: the CTO plans how to build it.',
+ say:[['research','People quit trackers right after they lose a long streak.'],['pm','One free miss a week keeps it fair and simple.'],['cto','It is one extra rule in the streak counter.'],['design','A snowflake on the missed day makes it clear. Shall we go?']],
+ task:{research:'Comparing other habit apps',pm:'Writing the plan for reminders',cto:'Mapping offline sync',design:'Drawing the calendar screen',mobile:'Building the habits screen',release:'Preparing the test build',test:'Trying the app on small phones',review:'Reading the notification code'}},
+game:{n:'Cave runner (game)',c:[...base,'gamed','level','tech','gdev','test','review'],m:[...base,'gamed'],
+ idea:'Lantern that runs out',d:'Your light shrinks as you run, and crystals refill it.',l:['Light lasts about 40 seconds','Crystals sit on the riskier path','Tutorial cave has no timer'],cost:'Next step: the CTO plans how to build it.',
+ say:[['research','Short runs with rising tension suit this kind of game.'],['pm','It gives every run a clear goal, so I put it first.'],['cto','The engine already supports moving lights.'],['gamed','I played it on paper and the risky path felt great. Shall we go?']],
+ task:{research:'Studying cave games',pm:'Ordering the first ten features',cto:'Planning the save system',gamed:'Rolling dice to balance crystals',level:'Placing blocks in cave two',tech:'Shading the crystal light',gdev:'Coding the double jump',test:'Running the jump tests',review:'Reading the enemy code'}}
+};
+const STEPS=['Idea','Spec','Your approval','Architecture','Build','Test','Review','Ship'];
+const st={p:'web',v:'offices'};
+for(const k in P)Object.assign(P[k],{on:true,rev:1,talk:P[k].say.at(-1)[0],chat:P[k].say.map(([w,x])=>({w,x})),ans:{}});
+const cur=()=>P[st.p];
+const status=k=>{const p=cur();if(st.v==='meeting'&&p.on&&p.m.includes(k))return'away';return p.stuck===k?'stuck':'working'};
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+
+function draw(){
+  const p=cur();
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===st.v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  for(const v of['offices','meeting','characters'])$('v-'+v).hidden=v!==st.v;
+  $('line').hidden=st.v==='characters';
+  const at=p.on?2:3;$('line').replaceChildren(...STEPS.map((s,i)=>el('li',s,i<at?'done':i===at?'now':'')));
+  $('ask').hidden=!p.on;$('askt').textContent=`The team has an idea to show you: ${p.idea}.`;
+  $('rooms').className='rooms'+(p.c.length%3?'':' three');$('rooms').replaceChildren(...p.c.map(k=>{const s=p.stuck===k?'stuck':'working',b=el('button',null,'room '+s),w=el('span',null,'stage'),c=el('canvas');c.dataset.k=k;w.style.padding=0;w.append(c);const x=el('span');x.append(el('b',ROLE[k].n),el('span',p.task[k]));b.append(w,x);b.onclick=()=>open(k);return b}));
+  $('names').replaceChildren(...[...p.m,'you'].map(k=>el('span',k==='you'?'You':ROLE[k].n)));
+  $('pt').textContent=p.idea+(p.rev>1?` (version ${p.rev})`:'');$('pd').textContent=p.d;$('pl').replaceChildren(...p.l.map(x=>el('li',x)));
+  $('pc').textContent=p.on?p.cost:'Approved. The CTO is planning how to build it, and everyone is back at their desk.';
+  $('yes').hidden=$('chg').hidden=!p.on;$('again').hidden=p.on;$('f').hidden=!p.on;
+  chat();paint();
+}
+function chat(){const c=$('chat');c.replaceChildren(...cur().chat.map(m=>{const e=el('p',null,m.w==='you'?'you':'');e.append(el('b',m.w==='you'?'You':ROLE[m.w].n),m.x);return e}));c.scrollTop=c.scrollHeight}
+function say(w,x){const p=cur();p.chat.push({w,x});p.talk=w;chat()}
+function go(v){st.v=v;try{history.replaceState(null,'','#'+v)}catch{}draw()}
+
+let T=0,dk=null;
+function paint(){
+  if(st.v==='offices')document.querySelectorAll('#rooms canvas').forEach((c,i)=>{const W=fit(c,4,H);W&&room(c.dataset.k,W,T+i*5,status(c.dataset.k))});
+  if(st.v==='meeting'){const c=$('mc'),w=c.parentElement.clientWidth,W=fit(c,w>900?5:w>560?4:3,MH);W&&meeting(W,T,cur().on,cur().on?[...cur().m,'you']:[...cur().m,'you'],cur().talk)}
+  if(st.v==='characters')document.querySelectorAll('#cast canvas').forEach((c,i)=>{const W=fit(c,6,24);if(!W)return;const k=c.dataset.k;R(0,0,W,24,i%2?CR:PALE);R(0,20,W,4,'#4b3a44');clawd(W/2-8,12,{hat:hat[k],body:k==='you'?WH:OR,t:T+i*5,bob:(T+i*2)%8<4})});
+  if(dk&&$('dlg').open){const W=fit($('dc'),5,H);W&&room(dk,W,T,status(dk))}
+}
+function open(k){dk=k;const p=cur(),s=p.stuck===k;$('dn').textContent=ROLE[k].n;$('dt').textContent=p.task[k];
+  $('dl').replaceChildren(...(p.ans[k]||[]).map(x=>el('li',x)));$('dm').placeholder=s?'Type your answer':'Send a message';$('dlg').showModal();paint()}
+
+$('cast').append(...[...Object.keys(ROLE),'you'].map(k=>{const d=el('div',null,'who'),w=el('span',null,'stage'),c=el('canvas');c.dataset.k=k;w.append(c);const x=el('div');x.append(el('b',k==='you'?'You':ROLE[k].n),k==='you'?'White Clawd with a crown':ROLE[k].o);d.append(w,x);return d}));
+$('proj').append(...Object.entries(P).map(([k,p])=>{const o=el('option',p.n);o.value=k;return o}));
+$('proj').onchange=e=>{st.p=e.target.value;draw()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+$('join').onclick=()=>go('meeting');
+$('yes').onclick=()=>{const p=cur();say('you','Approved. Go ahead.');p.on=false;draw();$('again').focus()};
+$('again').onclick=()=>{cur().on=true;draw()};
+$('f').onsubmit=e=>{e.preventDefault();const x=$('msg').value.trim();if(!x)return;$('msg').value='';say('you',x);const p=cur();setTimeout(()=>{if(cur()===p&&p.on)say('pm','Noted. I will add that to the spec before we build.')},900)};
+$('chg').onclick=()=>{const x=$('msg').value.trim();if(!x){$('msg').placeholder='What should change?';$('msg').focus();return}$('msg').value='';say('you','Please change this: '+x);const p=cur();setTimeout(()=>{if(cur()===p&&p.on){p.rev++;say('pm',`Version ${p.rev} is on the screen. Have another look.`);$('pt').textContent=`${p.idea} (version ${p.rev})`}},900)};
+$('df').onsubmit=e=>{e.preventDefault();const x=$('dm').value.trim(),p=cur();if(!x)return;$('dm').value='';(p.ans[dk]??=[]).push('You: '+x);if(p.stuck===dk){p.stuck=null;p.task[dk]='Thanks, connecting it now'}draw();const k=dk;$('dt').textContent=p.task[k];$('dl').replaceChildren(...p.ans[k].map(x=>el('li',x)));$('dm').placeholder='Send a message'};
+$('dx').onclick=()=>$('dlg').close();
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['offices','meeting','characters'].includes(h)&&h!==st.v)go(h)});
+const ro=new ResizeObserver(()=>paint());ro.observe(document.body);
+const h0=location.hash.slice(1);if(['offices','meeting','characters'].includes(h0))st.v=h0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)');T=42;
+draw();document.fonts?.ready.then(chat);
+setInterval(()=>{if(!calm.matches&&!document.hidden){T++;paint()}},130);
+const hot=self.claude?.hot;hot?.snapshot?.(()=>({p:st.p,v:st.v,msg:$('msg').value,d:Object.fromEntries(Object.entries(P).map(([k,p])=>[k,{on:p.on,rev:p.rev,chat:p.chat,talk:p.talk,ans:p.ans,stuck:p.stuck,task:p.task}]))}));
+hot?.ready?.(s=>{if(!s?.d)return;st.p=s.p;st.v=s.v;for(const k in s.d)P[k]&&Object.assign(P[k],s.d[k]);$('proj').value=st.p;$('msg').value=s.msg||'';draw()});
+}
+</script></body></html>

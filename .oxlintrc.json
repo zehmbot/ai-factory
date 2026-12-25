@@ -1,0 +1,10 @@
+{
+  "plugins": ["react", "typescript", "jsx-a11y", "import", "unicorn"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off",
+    "typescript/no-explicit-any": "error",
+    "max-depth": ["error", 3]
+  }
+}

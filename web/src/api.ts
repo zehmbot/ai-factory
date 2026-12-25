@@ -1,0 +1,37 @@
+import { useEffect, useState } from 'react';
+import type { Project, Snapshot } from '../../server/project.ts';
+
+/** The live state of the factory. `snapshot` is null until the first update arrives. */
+export function useFactory() {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const events = new EventSource('/api/events');
+    events.addEventListener('open', () => setOnline(true));
+    events.addEventListener('error', () => setOnline(false));
+    events.addEventListener('message', (e) => setSnapshot(JSON.parse(e.data) as Snapshot));
+    return () => events.close();
+  }, []);
+  return { snapshot, online };
+}
+
+async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
+  const response = await fetch(`/api/projects${path}`, {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  }).catch(() => {
+    throw new Error('The factory is closed. Start it again, then retry.');
+  });
+  if (response.ok) return response;
+  const { message } = (await response.json().catch(() => ({}))) as { message?: string };
+  throw new Error(message ?? 'That didn’t work. Please try again.');
+}
+
+export const createProject = async (text: string) =>
+  ((await (await ask('POST', '', { text })).json()) as { id: string }).id;
+export const sendMessage = (id: string, text: string) => ask('POST', `/${id}/messages`, { text });
+export const approve = (p: Project) => ask('POST', `/${p.id}/approve`, { version: p.version });
+export const reopen = (id: string) => ask('POST', `/${id}/reopen`);
+export const retry = (id: string) => ask('POST', `/${id}/retry`);
+export const deleteProject = (id: string) => ask('DELETE', `/${id}`);
