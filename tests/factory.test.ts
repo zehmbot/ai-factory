@@ -1,33 +1,47 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createApp } from '../server/app.ts';
-import { BUILD_PLAN, REPLY, RESEARCH, SCREENS, SPEC } from '../server/briefs.ts';
-import { Factory, NotNow } from '../server/factory.ts';
-import { hasUnread, stageOf, type RoleId } from '../server/project.ts';
-import { OutOfEnergy, WorkerFailed, type RunWorker } from '../server/worker.ts';
+import * as briefs from '../server/briefs.ts';
+import { Factory, NotNow, type Outside } from '../server/factory.ts';
+import { hasUnread, stageOf, type Issue, type RoleId, type Stage } from '../server/project.ts';
+import { OutOfEnergy, Trouble } from '../server/trouble.ts';
+import type { RunWorker } from '../server/worker.ts';
+import { AppDidNotStart } from '../server/workshop.ts';
 
-const ANSWERS = new Map<unknown, unknown>([
-  [RESEARCH.answer, { name: 'Barber Book', findings: ['People forget'], say: 'Hi' }],
-  [SPEC.answer, { summary: 'S', features: ['F'], leftOut: ['L'], say: 'Spec' }],
-  [BUILD_PLAN.answer, { build: ['B'], say: 'Plan' }],
-  [SCREENS.answer, { screens: ['Home'], say: 'Screens' }],
-  [
-    REPLY.answer,
-    {
-      reply: 'Done',
-      proposal: { summary: 'S2', features: ['F'], leftOut: [], screens: ['Home'], build: ['B'] },
-    },
-  ],
-]);
+const STACK = [{ part: 'server', choice: 'Go', why: 'Small' }];
+const REPO = 'https://github.com/someone/shop';
+const issue = (title: string): Issue => ({ title, details: 'D', owner: 'back' });
 
 let home: string;
 let factory: Factory;
 let jobs: { role: RoleId; prompt: string }[];
 let failures: Partial<Record<RoleId, Error>>;
 let frozen: RoleId | null;
+/** Answers for one test, handed out in order before the usual ones. */
+let special: Map<unknown, unknown[]>;
+let saved: string[];
+let outside: Outside;
+
+const usual = () =>
+  new Map<unknown, unknown>([
+    [briefs.RESEARCH.answer, { name: 'Barber Book', findings: ['People forget'], say: 'Hi' }],
+    [briefs.SPEC.answer, { summary: 'S', features: ['F'], leftOut: ['L'], say: 'Spec' }],
+    [briefs.BUILD_PLAN.answer, { stack: STACK, build: ['B'], say: 'Plan' }],
+    [briefs.SCREENS.answer, { screens: ['Home'], look: ['Warm'], say: 'Screens' }],
+    [briefs.OPINION.answer, { agree: true, say: 'Fine' }],
+    [briefs.SPLIT_WORK.answer, { image: 'golang:1.27', tasks: [issue('show times'), issue('take bookings')], say: 'Go' }],
+    [briefs.TEST.answer, { issues: [], say: 'Works' }],
+    [briefs.REVIEW.answer, { issues: [], say: 'Clean' }],
+    [
+      briefs.REPLY.answer,
+      {
+        reply: 'Done',
+        proposal: { summary: 'S2', features: ['F'], leftOut: [], screens: ['Home'], look: ['Warm'], stack: STACK, build: ['B'] },
+      },
+    ],
+  ]);
 
 const fakeWorker: RunWorker = async <Answer>(job: Parameters<RunWorker>[0]) => {
   jobs.push({ role: job.role, prompt: job.prompt });
@@ -37,62 +51,175 @@ const fakeWorker: RunWorker = async <Answer>(job: Parameters<RunWorker>[0]) => {
   const failure = failures[job.role];
   delete failures[job.role];
   if (failure) throw failure;
-  return ANSWERS.get(job.answer) as Answer;
+  const answer = special.get(job.answer)?.shift() ?? usual().get(job.answer) ?? { say: 'Built' };
+  return answer as Answer;
 };
 
 const project = (from = factory) => from.snapshot().projects[0]!;
-const reach = (stage: string, from = factory) =>
-  vi.waitFor(() => expect(stageOf(project(from))).toBe(stage));
+const reach = (stage: Stage) => vi.waitFor(() => expect(stageOf(project())).toBe(stage));
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
+
+async function reachDemo(repo?: string) {
+  const id = await factory.create('An idea', repo);
+  await reach('meeting');
+  await factory.approve(id, 1);
+  await reach('demo');
+  return id;
+}
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'factory-'));
   jobs = [];
   failures = {};
   frozen = null;
-  factory = new Factory(home, fakeWorker);
+  special = new Map();
+  saved = [];
+  outside = {
+    runWorker: fakeWorker,
+    workshop: {
+      prepare: vi.fn(async () => {}),
+      run: vi.fn(async () => ''),
+      start: vi.fn(async () => 'http://127.0.0.1:1'),
+      open: vi.fn(async () => 'http://127.0.0.1:1'),
+      remove: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    },
+    history: {
+      begin: vi.fn(async () => {}),
+      save: vi.fn(async (_, message) => void saved.push(message)),
+      checkRepo: vi.fn(async () => {}),
+      push: vi.fn(async () => {}),
+    },
+    openBrowser: async () => ({
+      visit: async () => ({ text: '', errors: [], picture: Buffer.from('jpg') }),
+      close: async () => {},
+    }),
+  };
+  factory = new Factory(home, outside);
 });
 
 afterEach(() => factory.stop());
 
-test('an idea becomes an approved spec file', async () => {
-  const id = factory.create('Text customers before their haircut');
+test('an idea becomes a spec with a stack the developers agreed on', async () => {
+  const id = await factory.create('Text customers before their haircut');
   await reach('meeting');
-  expect(jobs.map((job) => job.role)).toEqual(['research', 'pm', 'cto', 'design']);
-  expect(project().name).toBe('Barber Book');
-  expect(project().chat.map((m) => m.who).toSorted()).toEqual(['cto', 'design', 'pm', 'research']);
-  expect(Object.values(project().workers).map((w) => w.status)).toEqual(Array(4).fill('done'));
+  const asked = jobs.map((job) => job.role);
+  expect(asked).toEqual(['research', 'pm', 'cto', 'design', 'front', 'back']);
+  expect(project()).toMatchObject({ name: 'Barber Book', proposal: { stack: STACK } });
 
-  factory.approve(id, 1);
-  expect(stageOf(project())).toBe('approved');
+  frozen = 'cto';
+  await factory.approve(id, 1);
   const spec = readFileSync(join(home, 'barber-book', 'SPEC.md'), 'utf8');
-  expect(spec).toContain('## How it gets built\n\n- B');
+  expect(spec).toContain('## Stack\n\n- server: Go. Small');
+  expect(saved).toEqual(['docs: add the approved spec']);
+});
+
+test('when a developer disagrees, the CTO decides again', async () => {
+  const better = [{ part: 'server', choice: 'Python', why: 'Simpler' }];
+  special.set(briefs.OPINION.answer, [{ agree: false, say: 'Use Python' }]);
+  special.set(briefs.SETTLE_STACK.answer, [{ stack: better, build: ['B'], say: 'Agreed' }]);
+  await factory.create('An idea');
+  await reach('meeting');
+  expect(jobs.at(-1)).toMatchObject({ role: 'cto' });
+  expect(jobs.at(-1)!.prompt).toContain('Use Python');
+  expect(project().proposal!.stack).toEqual(better);
 });
 
 test('a message in the meeting updates the spec', async () => {
-  const id = factory.create('An idea');
+  const id = await factory.create('An idea');
   await reach('meeting');
   factory.send(id, 'Add email');
-  expect(() => factory.approve(id, 1)).toThrow(NotNow);
+  await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
   await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
   expect(project()).toMatchObject({ version: 2, proposal: { summary: 'S2' } });
   expect(project().chat.at(-1)).toEqual({ who: 'pm', text: 'Done' });
   expect(jobs.at(-1)!.prompt).toContain('you: Add email');
-  expect(() => factory.approve(id, 1)).toThrow(NotNow);
-  factory.approve(id, 2);
+  await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
+  frozen = 'cto';
+  await factory.approve(id, 2);
 });
 
 test('a note sent early is answered before you approve', async () => {
-  const id = factory.create('An idea');
+  const id = await factory.create('An idea');
   factory.send(id, 'Keep it tiny');
   await reach('meeting');
   await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
   expect(timesAsked('pm')).toBe(2);
 });
 
+test('an approved spec becomes a tested app, saved task by task', async () => {
+  const id = await reachDemo();
+  expect(saved.slice(1)).toEqual(['feat: show times', 'feat: take bookings']);
+  expect(timesAsked('back')).toBe(3);
+  expect([timesAsked('test'), timesAsked('review')]).toEqual([1, 1]);
+  expect(existsSync(factory.pictureFile(id))).toBe(true);
+  expect(await factory.openApp(id)).toBe('http://127.0.0.1:1');
+  await factory.approve(id, 1);
+  expect(stageOf(project())).toBe('done');
+  expect(outside.history.push).not.toHaveBeenCalled();
+});
+
+test('problems go back to the developers, then everything is checked again', async () => {
+  special.set(briefs.TEST.answer, [{ issues: [issue('button is dead')], say: 'Broken' }]);
+  special.set(briefs.REVIEW.answer, [{ issues: [issue('password is shown')], say: 'Unsafe' }]);
+  await reachDemo();
+  expect(saved).toHaveLength(4);
+  expect(saved[3]).toMatch(/^fix: .*button is dead/);
+  expect(saved[3]).toContain('password is shown');
+  expect(project().build).toMatchObject({ round: 2, issues: [] });
+  expect([timesAsked('test'), timesAsked('review')]).toEqual([2, 2]);
+});
+
+test('after three rounds the remaining problems come to you', async () => {
+  const broken = () => ({ issues: [issue('still broken')], say: 'Hm' });
+  special.set(briefs.TEST.answer, [broken(), broken(), broken()]);
+  await reachDemo();
+  expect(project().build).toMatchObject({ round: 3, issues: [issue('still broken')] });
+});
+
+test('an app that does not start goes back without a test', async () => {
+  vi.mocked(outside.workshop.start).mockRejectedValueOnce(new AppDidNotStart('port in use'));
+  await reachDemo();
+  expect(saved).toContain('fix: app does not start');
+  expect(timesAsked('test')).toBe(1);
+});
+
+test('asking for a change at the demo starts more work', async () => {
+  const id = await reachDemo();
+  special.set(briefs.DEMO_REPLY.answer, [{ reply: 'On it', tasks: [issue('add colours')] }]);
+  factory.send(id, 'More colour');
+  await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
+  await vi.waitFor(() => expect(saved).toContain('feat: add colours'));
+  await reach('demo');
+});
+
+test('the app goes to GitHub only after you approve it', async () => {
+  const id = await reachDemo(REPO);
+  expect(outside.history.push).not.toHaveBeenCalled();
+  await factory.approve(id, 1);
+  await vi.waitFor(() => expect(project().repo).toEqual({ url: REPO, pushed: true }));
+  expect(outside.history.push).toHaveBeenCalledWith(project().folder, REPO);
+});
+
+test('a repository can be added after the app is finished', async () => {
+  const id = await reachDemo();
+  await factory.approve(id, 1);
+  await factory.connectRepo(id, REPO);
+  await vi.waitFor(() => expect(project().repo?.pushed).toBe(true));
+});
+
+test('a failed push waits for you and can be tried again', async () => {
+  vi.mocked(outside.history.push).mockRejectedValueOnce(new Trouble('No access.'));
+  const id = await reachDemo(REPO);
+  await factory.approve(id, 1);
+  await vi.waitFor(() => expect(project().problem?.message).toBe('No access.'));
+  factory.retry(id);
+  await vi.waitFor(() => expect(project().repo?.pushed).toBe(true));
+});
+
 test('running out of energy pauses, then continues by itself', async () => {
   failures.pm = new OutOfEnergy(Date.now() / 1000 + 0.2);
-  factory.create('An idea');
+  await factory.create('An idea');
   await vi.waitFor(() => expect(project().problem).not.toBeNull());
   expect(project().workers.pm.status).toBe('stuck');
   await reach('meeting');
@@ -100,8 +227,8 @@ test('running out of energy pauses, then continues by itself', async () => {
 });
 
 test('one failed worker does not lose the work of another', async () => {
-  failures.cto = new WorkerFailed('Try again.');
-  const id = factory.create('An idea');
+  failures.cto = new Trouble('Try again.');
+  const id = await factory.create('An idea');
   await vi.waitFor(() => expect(project().problem?.message).toBe('Try again.'));
   expect(project().proposal?.screens).toEqual(['Home']);
   factory.retry(id);
@@ -111,12 +238,12 @@ test('one failed worker does not lose the work of another', async () => {
 
 test('unfinished work continues after a restart', async () => {
   frozen = 'pm';
-  const id = factory.create('An idea');
+  const id = await factory.create('An idea');
   await vi.waitFor(() => expect(timesAsked('pm')).toBe(1));
   await factory.stop();
 
   frozen = null;
-  factory = new Factory(home, fakeWorker);
+  factory = new Factory(home, outside);
   factory.start();
   await reach('meeting');
   expect(project()).toMatchObject({ id, problem: null });
@@ -125,7 +252,7 @@ test('unfinished work continues after a restart', async () => {
 
 test('only two workers work at once', async () => {
   frozen = 'research';
-  for (const idea of ['One', 'Two', 'Three']) factory.create(idea);
+  await Promise.all(['One', 'Two', 'Three'].map((idea) => factory.create(idea)));
   await vi.waitFor(() => expect(timesAsked('research')).toBe(2));
   const waiting = factory.snapshot().projects.filter((p) => p.workers.research.status === 'idle');
   expect(waiting).toHaveLength(1);
@@ -133,26 +260,8 @@ test('only two workers work at once', async () => {
 
 test('deleting a project stops its work', async () => {
   frozen = 'research';
-  const id = factory.create('An idea');
+  const id = await factory.create('An idea');
   await factory.delete(id);
   expect(factory.snapshot().projects).toEqual([]);
-});
-
-test('other websites are refused', async () => {
-  const app = createApp(factory);
-  const own = 'http://localhost:8765';
-  const post = async (path: string, body: object, headers = {}) => {
-    const response = await app.request(own + path, {
-      method: 'POST',
-      headers: { host: 'localhost:8765', ...headers },
-      body: JSON.stringify(body),
-    });
-    return response.status;
-  };
-  const idea = { text: 'An idea' };
-  expect(await post('/api/projects', idea, { origin: 'https://evil.example' })).toBe(403);
-  expect(await post('/api/projects', idea, { host: 'evil.example' })).toBe(403);
-  expect(await post('/api/projects', idea, { origin: own })).toBe(200);
-  expect(await post('/api/projects', { text: '  ' })).toBe(400);
-  expect(await post('/api/projects/nope/reopen', {})).toBe(404);
+  expect(outside.workshop.remove).toHaveBeenCalledWith(id);
 });

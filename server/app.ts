@@ -1,17 +1,25 @@
 /** The local web server: a live view of the factory and the few things a user can ask of it. */
 
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { NoSuchProject, NotNow, type Factory } from './factory.ts';
+import { Trouble } from './trouble.ts';
 
-const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+/** Not 127.0.0.1: apps the crew builds open there, and must not share the factory's cookie. */
+const LOCAL_HOST = /^localhost(:\d+)?$/;
+const KEY_COOKIE = 'factory-key';
+const YEAR_S = 365 * 24 * 60 * 60;
 const HEARTBEAT_MS = 15_000;
 const WEB = join(import.meta.dirname, '..', 'web', 'dist');
 
 const Text = z.object({ text: z.string().trim().min(1).max(5000) });
+const Idea = Text.extend({ repo: z.string().trim().optional() });
+const Repo = z.object({ repo: z.string().trim() });
 const Approval = z.object({ version: z.number() });
 
 class BadRequest extends Error {}
@@ -22,7 +30,8 @@ async function read<T>(c: Context, schema: z.ZodType<T>) {
   return body.data;
 }
 
-export function createApp(factory: Factory) {
+/** `key` proves a request comes from the user's browser and not from code the crew wrote. */
+export function createApp(factory: Factory, key: string) {
   const app = new Hono();
 
   // Other websites open in the browser must not be able to read or steer the factory.
@@ -35,11 +44,27 @@ export function createApp(factory: Factory) {
     return next();
   });
 
+  // The start command opens the factory with its key once. After that the browser remembers it.
+  app.get('/', async (c, next) => {
+    if (c.req.query('key') === key) {
+      const cookie = { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: YEAR_S } as const;
+      setCookie(c, KEY_COOKIE, key, cookie);
+      return c.redirect('/');
+    }
+    if (getCookie(c, KEY_COOKIE) !== key) return c.text('Open the factory with start.cmd.', 401);
+    return next();
+  });
+  app.use('/api/*', async (c, next) => {
+    if (getCookie(c, KEY_COOKIE) === key) return next();
+    return c.json({ message: 'Open the factory with start.cmd.' }, 401);
+  });
+
   app.onError((error, c) => {
     const { message } = error;
     if (error instanceof BadRequest) return c.json({ message }, 400);
     if (error instanceof NoSuchProject) return c.json({ message }, 404);
     if (error instanceof NotNow) return c.json({ message }, 409);
+    if (error instanceof Trouble) return c.json({ message }, 422);
     console.error(error);
     return c.json({ message: 'Something broke in the factory. Please try again.' }, 500);
   });
@@ -59,8 +84,8 @@ export function createApp(factory: Factory) {
   );
 
   app.post('/api/projects', async (c) => {
-    const { text } = await read(c, Text);
-    return c.json({ id: factory.create(text) });
+    const { text, repo } = await read(c, Idea);
+    return c.json({ id: await factory.create(text, repo) });
   });
   app.post('/api/projects/:id/messages', async (c) => {
     const { text } = await read(c, Text);
@@ -69,12 +94,18 @@ export function createApp(factory: Factory) {
   });
   app.post('/api/projects/:id/approve', async (c) => {
     const { version } = await read(c, Approval);
-    factory.approve(c.req.param('id'), version);
+    await factory.approve(c.req.param('id'), version);
     return c.body(null, 204);
   });
-  app.post('/api/projects/:id/reopen', (c) => {
-    factory.reopen(c.req.param('id'));
+  app.post('/api/projects/:id/repo', async (c) => {
+    const { repo } = await read(c, Repo);
+    await factory.connectRepo(c.req.param('id'), repo);
     return c.body(null, 204);
+  });
+  app.get('/api/projects/:id/app', async (c) => c.redirect(await factory.openApp(c.req.param('id'))));
+  app.get('/api/projects/:id/picture', async (c) => {
+    const picture = await readFile(factory.pictureFile(c.req.param('id'))).catch(() => null);
+    return picture ? c.body(picture, 200, { 'Content-Type': 'image/jpeg' }) : c.notFound();
   });
   app.post('/api/projects/:id/retry', (c) => {
     factory.retry(c.req.param('id'));

@@ -28,10 +28,12 @@ async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
   throw new Error(message ?? 'That didn’t work. Please try again.');
 }
 
-export const createProject = async (text: string) =>
-  ((await (await ask('POST', '', { text })).json()) as { id: string }).id;
+export const createProject = async (text: string, repo: string) =>
+  ((await (await ask('POST', '', { text, repo })).json()) as { id: string }).id;
 export const sendMessage = (id: string, text: string) => ask('POST', `/${id}/messages`, { text });
 export const approve = (p: Project) => ask('POST', `/${p.id}/approve`, { version: p.version });
-export const reopen = (id: string) => ask('POST', `/${id}/reopen`);
+export const connectRepo = (id: string, repo: string) => ask('POST', `/${id}/repo`, { repo });
 export const retry = (id: string) => ask('POST', `/${id}/retry`);
 export const deleteProject = (id: string) => ask('DELETE', `/${id}`);
+export const appLink = (id: string) => `/api/projects/${id}/app`;
+export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;

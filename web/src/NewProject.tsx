@@ -4,6 +4,7 @@ import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
 import { FLOOR, PALE, WHITE } from './art/pixels';
 import { WORKERS } from './crew';
+import { RepoField } from './RepoField';
 import { officeOf } from './route';
 import { useAction } from './useAction';
 
@@ -11,11 +12,12 @@ const SPACE_PER_WORKER = 20;
 
 export function NewProject() {
   const [idea, setIdea] = useState('');
+  const [repo, setRepo] = useState('');
   const { busy, error, run } = useAction();
 
   const start = () =>
     run(async () => {
-      location.hash = officeOf(await createProject(idea));
+      location.hash = officeOf(await createProject(idea, repo));
     });
 
   return (
@@ -56,6 +58,10 @@ export function NewProject() {
         aria-describedby="idea-help"
       />
       <p id="idea-help">A sentence or two is enough. The team shows you a spec before anything gets built.</p>
+      <details>
+        <summary>Add a GitHub repository (optional)</summary>
+        <RepoField value={repo} onChange={setRepo} />
+      </details>
       {error && <p className="notice" role="alert">{error}</p>}
       <button type="submit" disabled={busy || !idea.trim()}>
         {busy ? 'Starting…' : 'Start'}

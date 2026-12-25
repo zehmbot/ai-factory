@@ -1,20 +1,37 @@
 # AI factory
 
-A pixel-art office where a crew of Claude agents turns your idea into a project.
+A pixel-art office where a crew of Claude agents turns your idea into a working web app.
 
-You describe a web app. The Trend Researcher, Product Manager, CTO and UI Designer work on it at
-their desks, then meet you in the meeting room with a spec. You ask for changes or approve it.
-Approved specs are saved in `ai-factory-projects` in your user folder.
-
-Writing the code is the next milestone, so the developers, tester and reviewer are still asleep.
+1. **You describe an idea.** The team researches it, writes a spec, and discusses which stack fits.
+2. **You approve the spec and the stack** in the meeting room, or ask for changes.
+3. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
+   browser, and the Code Reviewer reads the code. Problems go back to the developers.
+4. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there
+   only then.
 
 ## Start it
 
-Double-click `start.cmd`. You need [Node.js](https://nodejs.org) 24 or newer and
-[Claude Code](https://code.claude.com), signed in to your Claude plan. No API key is used.
+Double-click `start.cmd`. You need:
 
-The factory only answers to this PC. A Claude plan sign-in is for your own use, so other people
-need their own setup.
+- [Node.js](https://nodejs.org) 24 or newer
+- [Claude Code](https://code.claude.com), signed in to your Claude plan (no API key is used)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), where the crew's code runs
+- [Git](https://git-scm.com) and Google Chrome or Microsoft Edge
+
+A Claude plan sign-in is for your own use, so other people need their own setup.
+
+## Where things are saved
+
+Everything is in `ai-factory-projects` in your user folder. Each app has its own folder, and its
+history is in `.history`. To get a normal copy with its history, run
+`git clone ai-factory-projects/.history/<app>.git`.
+
+## Safety
+
+- The crew's code runs in a Docker container that can see its own project folder and no other files
+  on this PC. It can use the internet.
+- Workers can only read and write inside the project folder.
+- The factory answers only to the browser that `start.cmd` opened, so an app can't approve itself.
 
 ## How it fits together
 
@@ -23,11 +40,15 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 
 | Part | Job |
 |---|---|
-| `server/factory.ts` | Moves a project from idea to approved spec, and resumes after a restart |
+| `server/factory.ts` | Moves a project through its stages, and resumes after a restart |
+| `server/project.ts` | What a project is and which stage it is in, shared with the interface |
+| `server/records.ts` | Creates and upgrades saved projects, and writes `SPEC.md` |
 | `server/briefs.ts` | What each worker is asked, and the shape of the answer |
-| `server/worker.ts` | Runs one worker with its own model, effort and tools |
-| `server/roles/` | Role descriptions |
-| `server/project.ts` | What a project is, shared by the server and the interface |
+| `server/worker.ts` | Runs one worker with its own model and effort |
+| `server/kit.ts` | The tools a worker gets, and the walls around them |
+| `server/workshop.ts` | Runs the crew's code in Docker |
+| `server/browser.ts` | The browser the Test Engineer uses |
+| `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/app.ts` | Local web server |
 | `web/src/` | The interface, with all the pixel art in `art/` |
 
@@ -38,7 +59,7 @@ npm run check
 npm test
 ```
 
-For live reloading of the interface, keep `npm start` running and open `npm run dev` beside it.
+For live reloading of the interface, keep the factory running and open `npm run dev` beside it.
 
 Role descriptions come from [agency-agents](https://github.com/msitarzewski/agency-agents) under the
 MIT licence in `server/roles/LICENSE`. Clawd is Anthropic's character.

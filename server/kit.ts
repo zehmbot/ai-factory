@@ -1,0 +1,121 @@
+/** The tools a worker gets inside a project folder, and the walls around them. */
+
+import { lstatSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import {
+  createSdkMcpServer,
+  tool,
+  type HookCallback,
+  type Options,
+} from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import type { LiveApp } from './live-app.ts';
+import { AppDidNotStart } from './workshop.ts';
+
+export type Kit = {
+  folder: string;
+  canEdit?: boolean;
+  run?: (script: string) => Promise<string>;
+  app?: LiveApp;
+};
+
+const READ_TOOLS = ['Read', 'Glob', 'Grep'];
+const EDIT_TOOLS = ['Write', 'Edit'];
+
+export function toolsFor({ folder, canEdit, run, app }: Kit): Partial<Options> {
+  const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
+  const custom = [...(run ? [runTool(run)] : []), ...(app ? [tryAppTool(app)] : [])];
+  return {
+    cwd: folder,
+    tools: files,
+    allowedTools: [...files, ...custom.map(({ name }) => `mcp__workshop__${name}`)],
+    mcpServers: custom.length > 0 ? { workshop: createSdkMcpServer({ name: 'workshop', tools: custom }) } : {},
+    hooks: { PreToolUse: [{ hooks: [stayInside(folder)] }] },
+  };
+}
+
+const runTool = (run: (script: string) => Promise<string>) =>
+  tool(
+    'run',
+    'Runs a shell command in the app container, in /app. Stops after five minutes.',
+    {
+      command: z.string(),
+      purpose: z
+        .string()
+        .describe('What this is for, in two to six plain words, such as “Running the tests”'),
+    },
+    async ({ command }) => ({ content: [{ type: 'text', text: await run(command) }] }),
+  );
+
+const tryAppTool = (app: LiveApp) =>
+  tool(
+    'try_app',
+    'Uses the app in a real browser, starting it with start.sh if needed. Opens a path if you give one, does the actions in ' +
+      'order, then returns the visible text, any errors, and a picture. The page stays open ' +
+      'between calls. Targets are Playwright selectors, such as role=button[name="Save"].',
+    {
+      restart: z.boolean().optional().describe('Restart the app first, to see changed code'),
+      path: z.string().optional().describe('Such as /bookings'),
+      phone: z.boolean().optional().describe('Use a phone-sized screen'),
+      actions: z
+        .array(
+          z.object({
+            do: z.enum(['click', 'fill', 'select', 'press']),
+            target: z.string(),
+            value: z.string().optional().describe('Text to fill, option to select, or key to press'),
+          }),
+        )
+        .optional(),
+    },
+    async (visit) => {
+      const sight = await app.visit(visit).catch((error: unknown) => {
+        if (error instanceof AppDidNotStart) return error;
+        throw error;
+      });
+      if (sight instanceof AppDidNotStart) {
+        return { content: [{ type: 'text', text: `The app did not start.\n${sight.message}` }] };
+      }
+      const { text, errors, picture } = sight;
+      const problems = errors.length > 0 ? `\n\nErrors:\n${errors.join('\n')}` : '';
+      return {
+        content: [
+          { type: 'text', text: text + problems },
+          { type: 'image', data: picture.toString('base64'), mimeType: 'image/jpeg' },
+        ],
+      };
+    },
+  );
+
+/** Refuses any path outside the project folder, even through a link inside it. */
+export function isInside(folder: string, path: string) {
+  try {
+    let entry = resolve(folder, path);
+    while (!lstatSync(entry, { throwIfNoEntry: false })) {
+      if (entry === dirname(entry)) return false;
+      entry = dirname(entry);
+    }
+    const way = relative(realpathSync.native(folder), realpathSync.native(entry));
+    return !isAbsolute(way) && way.split(/[\\/]/)[0] !== '..';
+  } catch {
+    return false;
+  }
+}
+
+const isWildPattern = (pattern: string) => isAbsolute(pattern) || pattern.split(/[\\/]/).includes('..');
+
+const stayInside =
+  (folder: string): HookCallback =>
+  async (input) => {
+    if (input.hook_event_name !== 'PreToolUse' || input.tool_name.startsWith('mcp__')) return {};
+    const { file_path, path, pattern, glob } = input.tool_input as Record<string, unknown>;
+    const paths = [file_path, path].filter((x) => typeof x === 'string');
+    const patterns = [input.tool_name === 'Glob' ? pattern : null, glob].filter((x) => typeof x === 'string');
+    if (paths.every((x) => isInside(folder, x)) && !patterns.some(isWildPattern)) return {};
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'Stay inside the project folder.',
+      },
+    };
+  };

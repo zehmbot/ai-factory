@@ -1,37 +1,78 @@
-/** Moves each project from idea to approved spec, and keeps it safe across restarts. */
+/** Moves each project from idea to approved spec to working app, and survives restarts. */
 
-import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { BUILD_PLAN, REPLY, RESEARCH, SCREENS, SPEC, writePrompt, type Brief } from './briefs.ts';
+import {
+  BUILD_PLAN,
+  buildTask,
+  DEMO_REPLY,
+  OPINION,
+  REPLY,
+  RESEARCH,
+  REVIEW,
+  SCREENS,
+  SETTLE_STACK,
+  SPEC,
+  SPLIT_WORK,
+  TEST,
+  writePrompt,
+  type Brief,
+} from './briefs.ts';
+import { openAppBrowser } from './browser.ts';
 import { Desks } from './desks.ts';
+import { gitHistory, type History } from './history.ts';
+import type { Kit } from './kit.ts';
+import { LiveApp } from './live-app.ts';
 import {
   hasUnread,
   stageOf,
+  type Build,
+  type DeveloperId,
   type Energy,
+  type Issue,
   type Project,
   type RoleId,
   type Snapshot,
+  type Task,
   type Worker,
 } from './project.ts';
-import { OutOfEnergy, runWorker, WorkerFailed, type RunWorker } from './worker.ts';
+import { DEVELOPERS, newProject, ROLES, setWorker, specFile, upgrade } from './records.ts';
+import { OutOfEnergy, Trouble } from './trouble.ts';
+import { runWorker, type RunWorker } from './worker.ts';
+import { AppDidNotStart, DockerWorkshop, type Place, type Workshop } from './workshop.ts';
 
 const WORKERS_AT_ONCE = 2;
-const MAX_LOG = 40;
+const CHECK_ROUNDS = 3;
 const RETRY_WITHOUT_RESET_TIME_S = 15 * 60;
 
 /** The request doesn't fit the project's current state. The message is shown to the user. */
 export class NotNow extends Error {}
 export class NoSuchProject extends Error {}
 
+/** Everything outside the factory that it depends on. */
+export type Outside = {
+  runWorker: RunWorker;
+  workshop: Workshop;
+  history: History;
+  openBrowser: typeof openAppBrowser;
+};
+
+const realOutside = (): Outside => ({
+  runWorker,
+  workshop: new DockerWorkshop(),
+  history: gitHistory,
+  openBrowser: openAppBrowser,
+});
+
 type Step = (p: Project, signal: AbortSignal) => Promise<void>;
 type Run = { controller: AbortController; done: Promise<void> };
 
 export class Factory {
   readonly #home: string;
-  readonly #runWorker: RunWorker;
+  readonly #outside: Outside;
   readonly #db: DatabaseSync;
   readonly #projects = new Map<string, Project>();
   readonly #runs = new Map<string, Run>();
@@ -40,14 +81,14 @@ export class Factory {
   #energy: Energy | null = null;
   #change = Promise.withResolvers<void>();
 
-  constructor(home: string, run: RunWorker = runWorker) {
+  constructor(home: string, outside: Outside = realOutside()) {
     mkdirSync(home, { recursive: true });
     this.#home = home;
-    this.#runWorker = run;
+    this.#outside = outside;
     this.#db = new DatabaseSync(join(home, 'factory.db'));
     this.#db.exec('create table if not exists project (id text primary key, data text not null)');
     for (const { data } of this.#db.prepare('select data from project').all()) {
-      const p = JSON.parse(String(data)) as Project;
+      const p = upgrade(JSON.parse(String(data)));
       this.#projects.set(p.id, p);
     }
   }
@@ -78,11 +119,14 @@ export class Factory {
     for (const timer of this.#timers.values()) clearTimeout(timer);
     for (const { controller } of this.#runs.values()) controller.abort();
     await Promise.all([...this.#runs.values()].map((run) => run.done));
+    await this.#outside.workshop.close();
     this.#db.close();
   }
 
-  create(idea: string) {
+  async create(idea: string, repoUrl?: string) {
+    if (repoUrl) await this.#outside.history.checkRepo(repoUrl);
     const p = newProject(idea);
+    if (repoUrl) p.repo = { url: repoUrl, pushed: false };
     this.#projects.set(p.id, p);
     this.#save(p);
     this.#wake(p);
@@ -91,31 +135,51 @@ export class Factory {
 
   send(id: string, text: string) {
     const p = this.#find(id);
-    if (p.approved) throw new NotNow('This spec is approved. Choose “Change the spec” first.');
     p.chat.push({ who: 'you', text });
     this.#save(p);
     if (!p.problem) this.#wake(p);
   }
 
-  approve(id: string, version: number) {
+  /** Approves whatever the team is showing: first the spec, later the app. */
+  async approve(id: string, version: number) {
     const p = this.#find(id);
-    if (stageOf(p) !== 'meeting' || hasUnread(p)) {
-      throw new NotNow('The team is still working on the spec.');
+    const stage = stageOf(p);
+    if ((stage !== 'meeting' && stage !== 'demo') || hasUnread(p)) {
+      throw new NotNow('The team is still working on it.');
     }
     if (version !== p.version) {
       throw new NotNow('The spec just changed. Have another look before you approve it.');
     }
-    p.folder ??= this.#newFolder(p.name);
-    mkdirSync(p.folder, { recursive: true });
-    writeFileSync(join(p.folder, 'SPEC.md'), specFile(p));
-    p.approved = true;
+    if (stage === 'meeting') await this.#saveSpec(p);
+    else p.shipped = true;
     this.#save(p);
+    this.#wake(p);
   }
 
-  reopen(id: string) {
+  /** Sends the approved app to GitHub, now or as soon as it is approved. */
+  async connectRepo(id: string, url: string) {
     const p = this.#find(id);
-    p.approved = false;
+    await this.#outside.history.checkRepo(url);
+    p.repo = { url, pushed: false };
     this.#save(p);
+    this.#wake(p);
+  }
+
+  /** The address of the running app. */
+  async openApp(id: string) {
+    const p = this.#find(id);
+    const stage = stageOf(p);
+    if (stage !== 'demo' && stage !== 'done') throw new NotNow('The app isn’t ready yet.');
+    try {
+      return await this.#outside.workshop.open(placeOf(p));
+    } catch (error) {
+      if (!(error instanceof AppDidNotStart)) throw error;
+      throw new Trouble('The app didn’t start. Tell the team in the meeting room.');
+    }
+  }
+
+  pictureFile(id: string) {
+    return join(this.#home, '.pictures', `${this.#find(id).id}.jpg`);
   }
 
   retry(id: string) {
@@ -135,6 +199,8 @@ export class Factory {
     const run = this.#runs.get(id);
     run?.controller.abort();
     await run?.done;
+    await this.#outside.workshop.remove(id);
+    await rm(join(this.#home, '.pictures', `${id}.jpg`), { force: true });
     this.#db.prepare('delete from project where id = ?').run(id);
     this.#announce();
   }
@@ -144,7 +210,11 @@ export class Factory {
   #wake(p: Project) {
     if (this.#runs.has(p.id)) return;
     const controller = new AbortController();
-    const done = this.#advance(p, controller.signal).finally(() => this.#runs.delete(p.id));
+    const done = this.#advance(p, controller.signal).finally(() => {
+      this.#runs.delete(p.id);
+      const somethingNew = !p.problem && this.#nextSteps(p).length > 0;
+      if (somethingNew && !controller.signal.aborted) this.#wake(p);
+    });
     this.#runs.set(p.id, { controller, done });
   }
 
@@ -166,13 +236,26 @@ export class Factory {
         return [this.#writeSpec];
       case 'plan':
         return [
-          ...(p.proposal?.build.length ? [] : [this.#planBuild]),
-          ...(p.proposal?.screens.length ? [] : [this.#sketchScreens]),
+          ...(p.proposal!.stack.length > 0 ? [] : [this.#planBuild]),
+          ...(p.proposal!.screens.length > 0 ? [] : [this.#sketchScreens]),
         ];
+      case 'stack': {
+        const silent = DEVELOPERS.filter((id) => p.opinions[id] === undefined);
+        return silent.length > 0 ? silent.map((id) => this.#askAboutStack(id)) : [this.#settleStack];
+      }
       case 'meeting':
         return hasUnread(p) ? [this.#reply] : [];
-      case 'approved':
-        return [];
+      case 'split':
+        return [this.#splitWork];
+      case 'build':
+        return [this.#buildNext];
+      case 'check':
+        return [...(p.build!.tested ? [] : [this.#test]), ...(p.build!.reviewed ? [] : [this.#review])];
+      case 'demo':
+        return hasUnread(p) ? [this.#replyAtDemo] : [];
+      case 'done':
+        if (hasUnread(p)) return [this.#replyAtDemo];
+        return p.repo && !p.repo.pushed ? [this.#push] : [];
     }
   }
 
@@ -185,20 +268,36 @@ export class Factory {
 
   readonly #writeSpec: Step = async (p, signal) => {
     const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', SPEC, signal);
-    p.proposal = { ...spec, screens: [], build: [] };
+    p.proposal = { ...spec, screens: [], look: [], stack: [], build: [] };
     p.version = 1;
     this.#finish(p, 'pm', say, 'Finished the spec');
   };
 
   readonly #planBuild: Step = async (p, signal) => {
     const answer = await this.#work(p, 'cto', 'Planning how to build it', BUILD_PLAN, signal);
-    p.proposal!.build = answer.build;
-    this.#finish(p, 'cto', answer.say, 'Finished the build plan');
+    Object.assign(p.proposal!, { stack: answer.stack, build: answer.build });
+    this.#finish(p, 'cto', answer.say, 'Proposed a stack');
+  };
+
+  readonly #askAboutStack =
+    (id: DeveloperId): Step =>
+    async (p, signal) => {
+      const answer = await this.#work(p, id, 'Thinking about the stack', OPINION, signal);
+      p.opinions[id] = answer.agree;
+      p.stackSettled = DEVELOPERS.every((other) => p.opinions[other]);
+      this.#finish(p, id, answer.say, answer.agree ? 'Agreed with the stack' : 'Suggested another stack');
+    };
+
+  readonly #settleStack: Step = async (p, signal) => {
+    const answer = await this.#work(p, 'cto', 'Deciding on the stack', SETTLE_STACK, signal);
+    Object.assign(p.proposal!, { stack: answer.stack, build: answer.build });
+    p.stackSettled = true;
+    this.#finish(p, 'cto', answer.say, 'Decided on the stack');
   };
 
   readonly #sketchScreens: Step = async (p, signal) => {
     const answer = await this.#work(p, 'design', 'Sketching the screens', SCREENS, signal);
-    p.proposal!.screens = answer.screens;
+    Object.assign(p.proposal!, { screens: answer.screens, look: answer.look });
     this.#finish(p, 'design', answer.say, 'Finished the screens');
   };
 
@@ -213,12 +312,132 @@ export class Factory {
     this.#finish(p, 'pm', answer.reply, 'Answered you');
   };
 
+  readonly #splitWork: Step = async (p, signal) => {
+    const answer = await this.#work(p, 'cto', 'Splitting up the work', SPLIT_WORK, signal);
+    setWorker(p, 'cto', 'working', `Getting ${answer.image} ready`);
+    this.#save(p);
+    await this.#outside.workshop.prepare(answer.image);
+    p.build = {
+      image: answer.image,
+      tasks: answer.tasks.map((task) => ({ ...task, kind: 'feat', done: false })),
+      round: 1,
+      tested: false,
+      reviewed: false,
+      issues: [],
+      pictureAt: null,
+    };
+    this.#finish(p, 'cto', answer.say, 'Handed out the work');
+  };
+
+  readonly #buildNext: Step = async (p, signal) => {
+    const task = p.build!.tasks.find((t) => !t.done)!;
+    const doing = task.kind === 'fix' ? `Fixing: ${task.title}` : `Building: ${task.title}`;
+    const app = this.#liveApp(p);
+    try {
+      const kit = { ...this.#usingKit(p, app, signal), canEdit: true };
+      const answer = await this.#work(p, task.owner, doing, buildTask(task), signal, kit);
+      await this.#outside.history.save(p.folder!, `${task.kind}: ${task.title}`);
+      task.done = true;
+      this.#finish(p, task.owner, answer.say, `Finished: ${task.title}`);
+    } finally {
+      await app.close();
+    }
+  };
+
+  readonly #test: Step = async (p, signal) => {
+    setWorker(p, 'test', 'working', 'Starting the app');
+    this.#save(p);
+    const app = this.#liveApp(p);
+    try {
+      await this.#takePicture(p, app);
+      const kit = this.#usingKit(p, app, signal);
+      const answer = await this.#work(p, 'test', 'Trying the app', TEST, signal, kit);
+      await this.#takePicture(p, app);
+      p.build!.tested = true;
+      this.#report(p, 'test', answer.issues, answer.say);
+    } catch (error) {
+      if (!(error instanceof AppDidNotStart)) throw error;
+      const issue: Issue = { title: 'app does not start', details: error.message, owner: 'back' };
+      p.build!.tested = true;
+      this.#report(p, 'test', [issue], 'The app didn’t start, so I sent it back.');
+    } finally {
+      await app.close();
+    }
+  };
+
+  readonly #review: Step = async (p, signal) => {
+    const kit = this.#readingKit(p);
+    const answer = await this.#work(p, 'review', 'Reading the code', REVIEW, signal, kit);
+    p.build!.reviewed = true;
+    this.#report(p, 'review', answer.issues, answer.say);
+  };
+
+  readonly #replyAtDemo: Step = async (p, signal) => {
+    const read = p.chat.length;
+    const kit = this.#readingKit(p);
+    const answer = await this.#work(p, 'cto', 'Answering you', DEMO_REPLY, signal, kit);
+    if (answer.tasks.length > 0) {
+      sendBack(p.build!, answer.tasks, 'feat');
+      p.build!.round = 1;
+      p.shipped = false;
+      if (p.repo) p.repo.pushed = false;
+    }
+    p.answered = read;
+    this.#finish(p, 'cto', answer.reply, 'Answered you');
+  };
+
+  readonly #push: Step = async (p) => {
+    await this.#outside.history.push(p.folder!, p.repo!.url);
+    p.repo!.pushed = true;
+    this.#save(p);
+  };
+
+  /** Once both checks are in, problems go back to the developers, or to the user after enough rounds. */
+  #report(p: Project, who: RoleId, issues: Issue[], say: string) {
+    const build = p.build!;
+    build.issues.push(...issues);
+    if (build.tested && build.reviewed && build.issues.length > 0 && build.round < CHECK_ROUNDS) {
+      sendBack(build, onePerDeveloper(build.issues), 'fix');
+      build.round++;
+    }
+    this.#finish(p, who, say, issues.length > 0 ? 'Found something to fix' : 'Found nothing to fix');
+  }
+
+  readonly #readingKit = (p: Project): Kit => ({ folder: p.folder! });
+
+  readonly #usingKit = (p: Project, app: LiveApp, signal: AbortSignal): Kit => ({
+    ...this.#readingKit(p),
+    run: (script) => this.#outside.workshop.run(placeOf(p), script, signal),
+    app,
+  });
+
+  readonly #liveApp = (p: Project) =>
+    new LiveApp(() => this.#outside.workshop.start(placeOf(p)), this.#outside.openBrowser);
+
+  async #takePicture(p: Project, app: LiveApp) {
+    const { picture } = await app.visit({ path: '/' });
+    mkdirSync(join(this.#home, '.pictures'), { recursive: true });
+    writeFileSync(this.pictureFile(p.id), picture);
+    p.build!.pictureAt = Date.now();
+    this.#save(p);
+  }
+
+  async #saveSpec(p: Project) {
+    p.folder ??= this.#newFolder(p.name);
+    mkdirSync(p.folder, { recursive: true });
+    writeFileSync(join(p.folder, 'SPEC.md'), specFile(p));
+    await this.#outside.history.begin(p.folder);
+    await this.#outside.history.save(p.folder, 'docs: add the approved spec');
+    p.approved = true;
+  }
+
   async #work<Answer>(
     p: Project,
     role: RoleId,
     doing: string,
     { task, answer }: Brief<Answer>,
     signal: AbortSignal,
+    kit?: Kit,
   ) {
     const show = (status: Worker['status'], text: string) => {
       setWorker(p, role, status, text);
@@ -228,11 +447,12 @@ export class Factory {
       signal.throwIfAborted();
       show('working', doing);
       try {
-        return await this.#runWorker({
+        return await this.#outside.runWorker({
           role,
           prompt: writePrompt(p, task),
           answer,
           cwd: this.#home,
+          kit,
           signal,
           onActivity: (text) => show('working', text),
           onEnergy: (energy) => {
@@ -260,6 +480,10 @@ export class Factory {
       ? (error.resetsAt ?? Date.now() / 1000 + RETRY_WITHOUT_RESET_TIME_S)
       : null;
     p.problem = { message: messageOf(error), retryAt };
+    for (const id of ROLES) {
+      const { status } = p.workers[id];
+      if (status === 'working') setWorker(p, id, 'stuck', p.problem.message);
+    }
     if (retryAt) this.#retryAt(p, retryAt);
     this.#save(p);
   }
@@ -298,50 +522,28 @@ export class Factory {
   }
 }
 
-const newWorker = (): Worker => ({ status: 'idle', doing: '', log: [] });
+const placeOf = ({ id, folder, build }: Project): Place => ({
+  id,
+  folder: folder!,
+  image: build!.image,
+});
 
-function newProject(idea: string): Project {
-  return {
-    id: randomUUID(),
-    created: Date.now(),
-    name: workingTitle(idea),
-    idea,
-    findings: [],
-    proposal: null,
-    version: 0,
-    approved: false,
-    folder: null,
-    chat: [],
-    answered: 0,
-    workers: { research: newWorker(), pm: newWorker(), cto: newWorker(), design: newWorker() },
-    problem: null,
-  };
-}
+/** One job with several fixes costs far less of the Claude plan than several jobs. */
+const onePerDeveloper = (issues: Issue[]) =>
+  DEVELOPERS.flatMap((owner) => {
+    const theirs = issues.filter((issue) => issue.owner === owner);
+    if (theirs.length === 0) return [];
+    const title = theirs.map((issue) => issue.title).join(', ');
+    const details = theirs.map((issue) => `- ${issue.title}: ${issue.details}`).join('\n');
+    return [{ owner, title, details }];
+  });
 
-/** Shown until the Trend Researcher names the project. */
-function workingTitle(idea: string) {
-  const [sentence = ''] = idea.trim().split(/[.!?\n]/);
-  if (sentence.length <= 40) return sentence || 'New project';
-  return `${sentence.slice(0, 40).replace(/\s+\S*$/, '')}…`;
-}
-
-function setWorker(p: Project, role: RoleId, status: Worker['status'], text: string) {
-  const { log } = p.workers[role];
-  const newLog = log.at(-1) === text ? log : [...log, text].slice(-MAX_LOG);
-  p.workers[role] = { status, doing: text, log: newLog };
+function sendBack(build: Build, issues: Issue[], kind: Task['kind']) {
+  build.tasks.push(...issues.map((issue) => ({ ...issue, kind, done: false })));
+  build.issues = [];
+  build.tested = false;
+  build.reviewed = false;
 }
 
 const messageOf = (error: unknown) =>
-  error instanceof WorkerFailed ? error.message : `Something broke in the factory. (${error})`;
-
-function specFile({ name, idea, proposal, findings }: Project) {
-  const { summary, features, leftOut, screens, build } = proposal!;
-  const sections = Object.entries({
-    'What it does': features,
-    'Not in the first version': leftOut,
-    Screens: screens,
-    'How it gets built': build,
-    Research: findings,
-  }).map(([title, items]) => `## ${title}\n\n${items.map((item) => `- ${item}`).join('\n')}`);
-  return `${[`# ${name}`, summary, ...sections, `## Original idea\n\n${idea}`].join('\n\n')}\n`;
-}
+  error instanceof Trouble ? error.message : `Something broke in the factory. (${error})`;

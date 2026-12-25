@@ -1,4 +1,4 @@
-import type { WorkerId } from '../crew';
+import type { Seat } from '../../../server/project.ts';
 import { BLUE, DARK_WOOD, GREY, INK, ORANGE, PALE, RED, SUN, WHITE, WOOD, type Rect } from './pixels';
 
 type Outfit = (r: Rect, x: number, y: number, t: number, look: number) => void;
@@ -16,7 +16,7 @@ export type Pose = {
 
 const isBlinking = (t: number) => t % 34 === 33;
 
-const OUTFITS: Record<WorkerId | 'you', Outfit> = {
+const OUTFITS: Record<Seat, Outfit> = {
   research(r, x, y, t) {
     const glow = t % 16 < 11 ? SUN : WHITE;
     r(x + 7, y - 2, 2, 2, INK);
@@ -76,7 +76,7 @@ const OUTFITS: Record<WorkerId | 'you', Outfit> = {
 };
 
 /** Clawd, pixel for pixel from clawd.jpg: 12x8 body, 2x2 arms, 1px legs, 1x2 eyes. */
-export function drawClawd(r: Rect, who: WorkerId | 'you', left: number, top: number, pose: Pose) {
+export function drawClawd(r: Rect, who: Seat, left: number, top: number, pose: Pose) {
   const { t, body = ORANGE, arms = [0, 0], look = 0 } = pose;
   const x = Math.floor(left);
   const y = top - (pose.bob ? 1 : 0);

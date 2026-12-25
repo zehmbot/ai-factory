@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Project } from '../../server/project.ts';
+import { stageOf, type Project } from '../../server/project.ts';
 import { retry } from './api';
 import { clock, headline, needsYou } from './crew';
 import { useRoute } from './route';
@@ -10,7 +10,11 @@ export function PageHeader({ project, action }: { project: Project; action?: Rea
   const { problem } = project;
   const { inMeeting } = useRoute();
   const deciding = inMeeting && needsYou(project);
-  const status = deciding ? 'Read the spec, ask for any changes, then approve it.' : headline(project);
+  const advice =
+    stageOf(project) === 'demo'
+      ? 'Open the app, ask for any changes, then approve it.'
+      : 'Read the spec, ask for any changes, then approve it.';
+  const status = deciding ? advice : headline(project);
   return (
     <header className="page-header">
       <div>

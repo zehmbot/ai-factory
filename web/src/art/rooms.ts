@@ -1,11 +1,11 @@
-import type { WorkerId } from '../crew';
+import type { RoleId } from '../../../server/project.ts';
+import type { Mood } from '../crew';
 import { drawClawd } from './clawd';
 import {
   BLUE, CREAM, DARK_WOOD, FLOOR, GREEN, GREY, INK, NIGHT, ORANGE, PALE, RED, SUN, WHITE, WOOD, type Rect,
 } from './pixels';
 
 export const ROOM_HEIGHT = 54;
-export type RoomMood = 'idle' | 'working' | 'done' | 'stuck' | 'away';
 
 type Scene = {
   wall: string;
@@ -81,7 +81,7 @@ const WEB_PAGE = [
   [4, 18, 6, 2, BLUE], [19, 18, 6, 2, BLUE], [34, 18, 6, 2, BLUE],
 ] as const;
 
-const SCENES: Record<WorkerId, Scene> = {
+const SCENES: Record<RoleId, Scene> = {
   research: {
     wall: PALE,
     x: (w) => w / 2 + 6,
@@ -252,7 +252,7 @@ const SCENES: Record<WorkerId, Scene> = {
   },
 };
 
-export function drawRoom(r: Rect, w: number, t: number, who: WorkerId, mood: RoomMood) {
+export function drawRoom(r: Rect, w: number, t: number, who: RoleId, mood: Mood) {
   const scene = SCENES[who];
   const busy = mood === 'working';
   const sceneTime = busy ? t : 42;

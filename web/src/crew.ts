@@ -1,8 +1,14 @@
-import { hasUnread, stageOf, type Project, type RoleId } from '../../server/project.ts';
+import {
+  guestsOf,
+  hasUnread,
+  isMeeting,
+  stageOf,
+  type Project,
+  type RoleId,
+  type Seat,
+} from '../../server/project.ts';
 
-export type WorkerId = RoleId | 'front' | 'back' | 'test' | 'review';
-
-export const NAMES: Record<WorkerId, string> = {
+export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
   pm: 'Product Manager',
   cto: 'CTO',
@@ -13,38 +19,65 @@ export const NAMES: Record<WorkerId, string> = {
   review: 'Code Reviewer',
 };
 
-export const WORKERS = Object.keys(NAMES) as WorkerId[];
-/** The workers who shape the spec and sit in the meeting. */
-export const PLANNERS: RoleId[] = ['research', 'pm', 'cto', 'design'];
+/** Short enough to fit under a chair. */
+export const SEAT_NAMES: Record<Seat, string> = {
+  research: 'Research',
+  pm: 'Product',
+  cto: 'CTO',
+  design: 'Design',
+  front: 'Frontend',
+  back: 'Backend',
+  test: 'Tester',
+  review: 'Reviewer',
+  you: 'You',
+};
 
-export const isPlanner = (id: WorkerId): id is RoleId => (PLANNERS as WorkerId[]).includes(id);
+export const WORKERS = Object.keys(NAMES) as RoleId[];
 
-export function workerState(project: Project, id: WorkerId) {
-  if (!isPlanner(id)) return { status: 'idle' as const, doing: 'Starts once coding begins', log: [] };
-  const worker = project.workers[id];
-  return { ...worker, doing: worker.doing || 'Waiting for their turn' };
+export type Mood = Project['workers'][RoleId]['status'] | 'away';
+
+/** What a worker's office shows right now. */
+export function lookAt(p: Project, id: RoleId): { mood: Mood; doing: string; log: string[] } {
+  const { status, doing, log } = p.workers[id];
+  if (isMeeting(p) && guestsOf(p).includes(id)) return { mood: 'away', doing: 'In the meeting room', log };
+  return { mood: status, doing: doing || 'Waiting for their turn', log };
 }
 
-export const needsYou = (p: Project) => stageOf(p) === 'meeting' && !hasUnread(p) && !p.problem;
+export const needsYou = (p: Project) => isMeeting(p) && !hasUnread(p) && !p.problem;
 
 export function shortStatus(p: Project) {
   if (p.problem) return p.problem.retryAt ? 'Resting' : 'Stuck';
   if (needsYou(p)) return 'Needs you';
-  return p.approved ? 'Approved' : 'Working';
+  return stageOf(p) === 'done' ? 'Finished' : 'Working';
 }
 
 export function headline(p: Project) {
   switch (stageOf(p)) {
     case 'research':
-      return 'Step 1 of 3: the Trend Researcher is looking into your idea.';
+      return 'The Trend Researcher is looking into your idea.';
     case 'spec':
-      return 'Step 2 of 3: the Product Manager is writing the spec.';
+      return 'The Product Manager is writing the spec.';
     case 'plan':
-      return 'Step 3 of 3: the CTO and UI Designer are planning the details.';
+      return 'The CTO is choosing a stack while the UI Designer plans the screens.';
+    case 'stack':
+      return 'The team is discussing the stack.';
     case 'meeting':
       return hasUnread(p) ? 'The team is answering you.' : 'The spec is ready, and the team wants to show you.';
-    case 'approved':
-      return `Approved and saved in ${p.folder}. The factory can’t write code yet.`;
+    case 'split':
+      return 'The CTO is splitting up the work.';
+    case 'build': {
+      const { tasks } = p.build!;
+      const next = tasks.findIndex((task) => !task.done);
+      return `Building, task ${next + 1} of ${tasks.length}: ${tasks[next]!.title}.`;
+    }
+    case 'check':
+      return 'The team is testing the app and reading the code.';
+    case 'demo':
+      return hasUnread(p) ? 'The team is answering you.' : 'The app is ready, and the team wants to show you.';
+    case 'done':
+      if (hasUnread(p)) return 'The team is answering you.';
+      if (p.repo?.pushed) return 'Finished, and saved on GitHub.';
+      return p.repo ? 'Finished. Sending it to GitHub.' : 'Finished.';
   }
 }
 

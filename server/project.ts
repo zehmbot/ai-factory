@@ -1,14 +1,47 @@
 /** What the factory knows about one project. Shared by the server and the interface. */
 
-export type RoleId = 'research' | 'pm' | 'cto' | 'design';
-export type Stage = 'research' | 'spec' | 'plan' | 'meeting' | 'approved';
+export type DeveloperId = 'front' | 'back';
+export type RoleId = 'research' | 'pm' | 'cto' | 'design' | DeveloperId | 'test' | 'review';
+export type Seat = RoleId | 'you';
+
+export type Stage =
+  | 'research'
+  | 'spec'
+  | 'plan'
+  | 'stack'
+  | 'meeting'
+  | 'split'
+  | 'build'
+  | 'check'
+  | 'demo'
+  | 'done';
 
 export type Proposal = {
   summary: string;
   features: string[];
   leftOut: string[];
   screens: string[];
+  /** Colours, type and mood, exact enough for the developers to follow. */
+  look: string[];
+  stack: { part: string; choice: string; why: string }[];
   build: string[];
+};
+
+export type Issue = { title: string; details: string; owner: DeveloperId };
+export type Task = Issue & { kind: 'feat' | 'fix'; done: boolean };
+
+export type Build = {
+  /** The official Docker image the app runs in. */
+  image: string;
+  tasks: Task[];
+  /** How many times the finished work has been checked since the user last asked for something. */
+  round: number;
+  tested: boolean;
+  reviewed: boolean;
+  /** Problems found in this round. Any still here at the demo were not fixed in time. */
+  issues: Issue[];
+  /** When the latest screenshot was taken. */
+  pictureAt: number | null;
 };
 
 export type Worker = {
@@ -24,10 +57,16 @@ export type Project = {
   idea: string;
   findings: string[];
   proposal: Proposal | null;
+  /** Whether each developer agrees with the CTO's stack. */
+  opinions: Partial<Record<DeveloperId, boolean>>;
+  stackSettled: boolean;
   version: number;
   approved: boolean;
   folder: string | null;
-  chat: { who: RoleId | 'you'; text: string }[];
+  build: Build | null;
+  shipped: boolean;
+  repo: { url: string; pushed: boolean } | null;
+  chat: { who: Seat; text: string }[];
   /** How many chat messages the team has already read. */
   answered: number;
   workers: Record<RoleId, Worker>;
@@ -39,12 +78,27 @@ export type Energy = { left: number; resetsAt: number | null };
 
 export type Snapshot = { projects: Project[]; energy: Energy | null };
 
-export function stageOf({ approved, findings, proposal }: Project): Stage {
-  if (approved) return 'approved';
-  if (findings.length === 0) return 'research';
+export function stageOf(p: Project): Stage {
+  const { proposal, build } = p;
+  if (p.findings.length === 0) return 'research';
   if (!proposal) return 'spec';
-  return proposal.build.length > 0 && proposal.screens.length > 0 ? 'meeting' : 'plan';
+  if (!proposal.stack.length || !proposal.build.length || !proposal.screens.length) return 'plan';
+  if (!p.stackSettled) return 'stack';
+  if (!p.approved) return 'meeting';
+  if (!build) return 'split';
+  if (build.tasks.some((task) => !task.done)) return 'build';
+  if (!build.tested || !build.reviewed) return 'check';
+  return p.shipped ? 'done' : 'demo';
 }
 
 export const hasUnread = ({ chat, answered }: Project) =>
   chat.slice(answered).some((message) => message.who === 'you');
+
+const SPEC_MEETING: RoleId[] = ['research', 'pm', 'cto', 'design', 'front', 'back'];
+const APP_MEETING: RoleId[] = ['pm', 'cto', 'front', 'back', 'test', 'review'];
+
+/** Who sits around the table when this project next has a meeting. */
+export const guestsOf = (p: Project) => (p.approved ? APP_MEETING : SPEC_MEETING);
+
+/** The team is waiting in the meeting room. */
+export const isMeeting = (p: Project) => ['meeting', 'demo'].includes(stageOf(p));

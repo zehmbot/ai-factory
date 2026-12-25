@@ -1,21 +1,15 @@
 import { useRef, useState } from 'react';
-import { stageOf, type Project } from '../../server/project.ts';
+import type { Project, RoleId } from '../../server/project.ts';
 import { deleteProject } from './api';
 import { PixelCanvas } from './art/PixelCanvas';
-import { drawRoom, ROOM_HEIGHT, type RoomMood } from './art/rooms';
-import { isPlanner, NAMES, needsYou, WORKERS, workerState, type WorkerId } from './crew';
+import { drawRoom, ROOM_HEIGHT } from './art/rooms';
+import { lookAt, NAMES, needsYou, WORKERS } from './crew';
 import { PageHeader } from './PageHeader';
 import { meetingOf, NEW_PROJECT } from './route';
 import { useAction } from './useAction';
 
-function seen(project: Project, id: WorkerId): { mood: RoomMood; doing: string; log: string[] } {
-  const { status, doing, log } = workerState(project, id);
-  if (stageOf(project) === 'meeting' && isPlanner(id)) return { mood: 'away', doing: 'In the meeting room', log };
-  return { mood: status, doing, log };
-}
-
 export function Office({ project }: { project: Project }) {
-  const [selected, setSelected] = useState<WorkerId | null>(null);
+  const [selected, setSelected] = useState<RoleId | null>(null);
   const join = (
     <a className="button" href={meetingOf(project.id)}>
       Join the meeting
@@ -26,7 +20,7 @@ export function Office({ project }: { project: Project }) {
       <PageHeader project={project} action={needsYou(project) && join} />
       <ul className="rooms">
         {WORKERS.map((id, i) => {
-          const { mood, doing } = seen(project, id);
+          const { mood, doing } = lookAt(project, id);
           return (
             <li key={id}>
               <button type="button" className={`room ${mood}`} onClick={() => setSelected(id)}>
@@ -54,8 +48,8 @@ const openOnMount = (dialog: HTMLDialogElement | null) => {
   if (dialog && !dialog.open) dialog.showModal();
 };
 
-function WorkerDialog({ project, id, onClose }: { project: Project; id: WorkerId; onClose: () => void }) {
-  const { mood, doing, log } = seen(project, id);
+function WorkerDialog({ project, id, onClose }: { project: Project; id: RoleId; onClose: () => void }) {
+  const { mood, doing, log } = lookAt(project, id);
   return (
     <dialog ref={openOnMount} onClose={onClose} aria-labelledby="worker-name">
       <PixelCanvas scale={5} height={ROOM_HEIGHT} draw={(r, w, t) => drawRoom(r, w, t, id, mood)} />
@@ -98,7 +92,7 @@ function DeleteProject({ project }: { project: Project }) {
         <div className="dialog-body">
           <h2 id="delete-title">Delete {project.name}?</h2>
           <p>
-            The spec and discussion disappear from the factory.
+            The project disappears from the factory.
             {project.folder && ' Files already saved on your PC stay there.'}
           </p>
           {error && <p className="notice" role="alert">{error}</p>}

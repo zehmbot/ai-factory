@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -11,12 +13,25 @@ const PORT = 8765;
 const URL = `http://localhost:${PORT}`;
 const HOME = process.env.AI_FACTORY_HOME ?? join(homedir(), 'ai-factory-projects');
 
+/** Kept outside every project folder, so nothing the crew builds can read it. */
+function readKey() {
+  const file = join(HOME, '.key');
+  if (!existsSync(file)) {
+    mkdirSync(HOME, { recursive: true });
+    writeFileSync(file, randomBytes(32).toString('hex'));
+  }
+  return readFileSync(file, 'utf8');
+}
+
+const KEY = readKey();
+
 function openBrowser() {
   if (process.argv.includes('--no-open')) return;
+  const address = `${URL}/?key=${KEY}`;
   const [command, ...args] = {
-    win32: ['cmd', '/c', 'start', '', URL],
-    darwin: ['open', URL],
-  }[process.platform as string] ?? ['xdg-open', URL];
+    win32: ['cmd', '/c', 'start', '', address],
+    darwin: ['open', address],
+  }[process.platform as string] ?? ['xdg-open', address];
   spawn(command!, args, { stdio: 'ignore', detached: true }).unref();
 }
 
@@ -32,12 +47,14 @@ if (await isAlreadyOpen()) {
 } else {
   const factory = new Factory(HOME);
   factory.start();
-  serve({ fetch: createApp(factory).fetch, hostname: HOST, port: PORT }, () => {
+  serve({ fetch: createApp(factory, KEY).fetch, hostname: HOST, port: PORT }, () => {
     console.log(`AI factory is open at ${URL}. Close this window to stop it.`);
     openBrowser();
   });
-  process.once('SIGINT', async () => {
+  const close = async () => {
     await factory.stop();
     process.exit();
-  });
+  };
+  // Ctrl+C, and closing the window.
+  process.once('SIGINT', close).once('SIGHUP', close);
 }

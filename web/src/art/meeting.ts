@@ -1,15 +1,13 @@
-import type { RoleId } from '../../../server/project.ts';
-import { PLANNERS } from '../crew';
+import type { Seat } from '../../../server/project.ts';
 import { drawClawd } from './clawd';
 import { BLUE, DARK_WOOD, FLOOR, GREY, INK, NIGHT, ORANGE, PALE, SUN, WHITE, WOOD, type Rect } from './pixels';
 
 export const MEETING_HEIGHT = 74;
-export const SEATS = [...PLANNERS, 'you'] as const;
 const WIDE_ROOM = 170;
 
-export type Meeting = { teamIsHere: boolean; speaker: RoleId | 'you' | null };
+export type Meeting = { seats: Seat[]; teamIsHere: boolean; speaker: Seat | null };
 
-export function drawMeeting(r: Rect, w: number, t: number, { teamIsHere, speaker }: Meeting) {
+export function drawMeeting(r: Rect, w: number, t: number, { seats, teamIsHere, speaker }: Meeting) {
   r(0, 0, w, 58, BLUE);
   r(0, 56, w, 2, WHITE);
   r(0, 58, w, 16, FLOOR);
@@ -19,8 +17,8 @@ export function drawMeeting(r: Rect, w: number, t: number, { teamIsHere, speaker
   }
   drawIdeaScreen(r, w / 2 - 28, teamIsHere);
 
-  const seatX = (i: number) => Math.floor(((i + 0.5) * w) / SEATS.length - 8);
-  SEATS.forEach((who, i) => {
+  const seatX = (i: number) => Math.floor(((i + 0.5) * w) / seats.length - 8);
+  seats.forEach((who, i) => {
     const x = seatX(i);
     r(x - 1, 41, 18, 20, INK);
     r(x, 42, 16, 18, DARK_WOOD);
