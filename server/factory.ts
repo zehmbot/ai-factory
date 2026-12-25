@@ -34,6 +34,7 @@ import {
   type Energy,
   type Issue,
   type Project,
+  type RepoChoice,
   type RoleId,
   type Snapshot,
   type Task,
@@ -60,9 +61,9 @@ export type Outside = {
   openBrowser: typeof openAppBrowser;
 };
 
-const realOutside = (): Outside => ({
+const realOutside = (home: string): Outside => ({
   runWorker,
-  workshop: new DockerWorkshop(),
+  workshop: new DockerWorkshop(home),
   history: gitHistory,
   openBrowser: openAppBrowser,
 });
@@ -81,7 +82,7 @@ export class Factory {
   #energy: Energy | null = null;
   #change = Promise.withResolvers<void>();
 
-  constructor(home: string, outside: Outside = realOutside()) {
+  constructor(home: string, outside: Outside = realOutside(home)) {
     mkdirSync(home, { recursive: true });
     this.#home = home;
     this.#outside = outside;
@@ -123,10 +124,10 @@ export class Factory {
     this.#db.close();
   }
 
-  async create(idea: string, repoUrl?: string) {
-    if (repoUrl) await this.#outside.history.checkRepo(repoUrl);
+  async create(idea: string, repo?: RepoChoice) {
+    if (repo) await this.#outside.history.checkRepo(repo);
     const p = newProject(idea);
-    if (repoUrl) p.repo = { url: repoUrl, pushed: false };
+    if (repo) p.repo = { ...repo, pushed: false };
     this.#projects.set(p.id, p);
     this.#save(p);
     this.#wake(p);
@@ -157,10 +158,10 @@ export class Factory {
   }
 
   /** Sends the approved app to GitHub, now or as soon as it is approved. */
-  async connectRepo(id: string, url: string) {
+  async connectRepo(id: string, repo: RepoChoice) {
     const p = this.#find(id);
-    await this.#outside.history.checkRepo(url);
-    p.repo = { url, pushed: false };
+    await this.#outside.history.checkRepo(repo);
+    p.repo = { ...repo, pushed: false };
     this.#save(p);
     this.#wake(p);
   }
@@ -176,6 +177,10 @@ export class Factory {
       if (!(error instanceof AppDidNotStart)) throw error;
       throw new Trouble('The app didn’t start. Tell the team in the meeting room.');
     }
+  }
+
+  githubAccounts() {
+    return this.#outside.history.accounts();
   }
 
   pictureFile(id: string) {
@@ -387,7 +392,7 @@ export class Factory {
   };
 
   readonly #push: Step = async (p) => {
-    await this.#outside.history.push(p.folder!, p.repo!.url);
+    await this.#outside.history.push(p.folder!, p.repo!);
     p.repo!.pushed = true;
     this.#save(p);
   };

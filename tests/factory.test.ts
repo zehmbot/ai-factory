@@ -5,13 +5,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as briefs from '../server/briefs.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
-import { hasUnread, stageOf, type Issue, type RoleId, type Stage } from '../server/project.ts';
+import { accountFor, hasUnread, stageOf, type Issue, type RepoChoice, type RoleId, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
 import { AppDidNotStart } from '../server/workshop.ts';
 
 const STACK = [{ part: 'server', choice: 'Go', why: 'Small' }];
-const REPO = 'https://github.com/someone/shop';
+const REPO = { url: 'https://github.com/someone/shop', account: 'someone' };
 const issue = (title: string): Issue => ({ title, details: 'D', owner: 'back' });
 
 let home: string;
@@ -59,7 +59,7 @@ const project = (from = factory) => from.snapshot().projects[0]!;
 const reach = (stage: Stage) => vi.waitFor(() => expect(stageOf(project())).toBe(stage));
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
 
-async function reachDemo(repo?: string) {
+async function reachDemo(repo?: RepoChoice) {
   const id = await factory.create('An idea', repo);
   await reach('meeting');
   await factory.approve(id, 1);
@@ -89,6 +89,7 @@ beforeEach(() => {
       save: vi.fn(async (_, message) => void saved.push(message)),
       checkRepo: vi.fn(async () => {}),
       push: vi.fn(async () => {}),
+      accounts: async () => [],
     },
     openBrowser: async () => ({
       visit: async () => ({ text: '', errors: [], picture: Buffer.from('jpg') }),
@@ -197,8 +198,8 @@ test('the app goes to GitHub only after you approve it', async () => {
   const id = await reachDemo(REPO);
   expect(outside.history.push).not.toHaveBeenCalled();
   await factory.approve(id, 1);
-  await vi.waitFor(() => expect(project().repo).toEqual({ url: REPO, pushed: true }));
-  expect(outside.history.push).toHaveBeenCalledWith(project().folder, REPO);
+  await vi.waitFor(() => expect(project().repo).toEqual({ ...REPO, pushed: true }));
+  expect(outside.history.push).toHaveBeenCalledWith(project().folder, expect.objectContaining(REPO));
 });
 
 test('a repository can be added after the app is finished', async () => {
@@ -264,4 +265,12 @@ test('deleting a project stops its work', async () => {
   await factory.delete(id);
   expect(factory.snapshot().projects).toEqual([]);
   expect(outside.workshop.remove).toHaveBeenCalledWith(id);
+});
+
+test('the GitHub account follows the repository unless you pick one', () => {
+  const url = 'https://github.com/Bob/shop';
+  expect(accountFor({ url, account: null }, ['ann', 'bob'])).toBe('bob');
+  expect(accountFor({ url, account: 'ann' }, ['ann', 'bob'])).toBe('ann');
+  expect(accountFor({ url: 'https://github.com/team/x', account: null }, ['ann', 'bob'])).toBe('ann');
+  expect(accountFor({ url, account: null }, [])).toBeNull();
 });

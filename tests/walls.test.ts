@@ -56,7 +56,7 @@ test('the history is pushed as the main branch', async () => {
   execFileSync('git', ['init', '--quiet', '--bare', remote]);
   await gitHistory.begin(app);
   await gitHistory.save(app, 'feat: first');
-  await gitHistory.push(app, remote);
+  await gitHistory.push(app, { url: remote, account: null });
   const log = execFileSync('git', [`--git-dir=${remote}`, 'log', 'main', '--format=%s'], { encoding: 'utf8' });
   expect(log.trim()).toBe('feat: first');
 });
@@ -64,7 +64,7 @@ test('the history is pushed as the main branch', async () => {
 test('only GitHub links are accepted', async () => {
   for (const url of ['--upload-pack=calc', 'https://evil.example/a/b', 'file:///c/x', 'https://github.com/a']) {
     // oxlint-disable-next-line no-await-in-loop -- each link is its own check
-    await expect(gitHistory.checkRepo(url)).rejects.toThrow('Use a link like');
+    await expect(gitHistory.checkRepo({ url, account: null })).rejects.toThrow('Use a link like');
   }
 });
 

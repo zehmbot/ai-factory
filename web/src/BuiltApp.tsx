@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { stageOf, type Build, type Project } from '../../server/project.ts';
+import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
 import { appLink, connectRepo, pictureLink } from './api';
-import { RepoField } from './RepoField';
+import { NO_REPO, RepoField } from './RepoField';
 import { Spec } from './Spec';
 import { useAction } from './useAction';
 
@@ -72,7 +72,7 @@ function Work({ build: { tasks, issues }, ready }: { build: Build; ready: boolea
 }
 
 function GitHub({ project: { id, repo } }: { project: Project }) {
-  const [url, setUrl] = useState('');
+  const [choice, setChoice] = useState<RepoChoice>(NO_REPO);
   const { busy, error, run } = useAction();
   if (repo) {
     return (
@@ -90,12 +90,12 @@ function GitHub({ project: { id, repo } }: { project: Project }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => connectRepo(id, url));
+          void run(() => connectRepo(id, choice));
         }}
       >
-        <RepoField value={url} onChange={setUrl} />
+        <RepoField value={choice} onChange={setChoice} />
         {error && <p className="notice" role="alert">{error}</p>}
-        <button type="submit" className="second" disabled={busy || !url}>
+        <button type="submit" className="second" disabled={busy || !choice.url}>
           {busy ? 'Checking…' : 'Use this repository'}
         </button>
       </form>

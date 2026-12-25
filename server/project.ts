@@ -50,6 +50,15 @@ export type Worker = {
   log: string[];
 };
 
+/** `account` is a GitHub account signed in on this PC, or null for the one `accountFor` picks. */
+export type RepoChoice = { url: string; account: string | null };
+
+/** The repository's owner if they are signed in here, otherwise the first account. */
+export function accountFor({ url, account }: RepoChoice, accounts: string[]) {
+  const owner = /^https:\/\/github\.com\/([^/]+)/.exec(url)?.[1]?.toLowerCase();
+  return account ?? accounts.find((name) => name.toLowerCase() === owner) ?? accounts[0] ?? null;
+}
+
 export type Project = {
   id: string;
   created: number;
@@ -65,7 +74,7 @@ export type Project = {
   folder: string | null;
   build: Build | null;
   shipped: boolean;
-  repo: { url: string; pushed: boolean } | null;
+  repo: (RepoChoice & { pushed: boolean }) | null;
   chat: { who: Seat; text: string }[];
   /** How many chat messages the team has already read. */
   answered: number;

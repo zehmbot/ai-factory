@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import type { RepoChoice } from '../../server/project.ts';
 import { createProject } from './api';
 import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
 import { FLOOR, PALE, WHITE } from './art/pixels';
 import { WORKERS } from './crew';
-import { RepoField } from './RepoField';
+import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
 import { useAction } from './useAction';
 
@@ -12,12 +13,12 @@ const SPACE_PER_WORKER = 20;
 
 export function NewProject() {
   const [idea, setIdea] = useState('');
-  const [repo, setRepo] = useState('');
+  const [repo, setRepo] = useState<RepoChoice>(NO_REPO);
   const { busy, error, run } = useAction();
 
   const start = () =>
     run(async () => {
-      location.hash = officeOf(await createProject(idea, repo));
+      location.hash = officeOf(await createProject(idea, repo.url ? repo : undefined));
     });
 
   return (

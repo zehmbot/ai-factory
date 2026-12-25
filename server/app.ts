@@ -18,8 +18,14 @@ const HEARTBEAT_MS = 15_000;
 const WEB = join(import.meta.dirname, '..', 'web', 'dist');
 
 const Text = z.object({ text: z.string().trim().min(1).max(5000) });
-const Idea = Text.extend({ repo: z.string().trim().optional() });
-const Repo = z.object({ repo: z.string().trim() });
+const Repo = z.object({
+  url: z.string().trim(),
+  account: z
+    .string()
+    .regex(/^[\w-]+$/)
+    .nullable(),
+});
+const Idea = Text.extend({ repo: Repo.optional() });
 const Approval = z.object({ version: z.number() });
 
 class BadRequest extends Error {}
@@ -98,10 +104,10 @@ export function createApp(factory: Factory, key: string) {
     return c.body(null, 204);
   });
   app.post('/api/projects/:id/repo', async (c) => {
-    const { repo } = await read(c, Repo);
-    await factory.connectRepo(c.req.param('id'), repo);
+    await factory.connectRepo(c.req.param('id'), await read(c, Repo));
     return c.body(null, 204);
   });
+  app.get('/api/github-accounts', async (c) => c.json(await factory.githubAccounts()));
   app.get('/api/projects/:id/app', async (c) => c.redirect(await factory.openApp(c.req.param('id'))));
   app.get('/api/projects/:id/picture', async (c) => {
     const picture = await readFile(factory.pictureFile(c.req.param('id'))).catch(() => null);

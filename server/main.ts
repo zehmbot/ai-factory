@@ -9,7 +9,7 @@ import { createApp } from './app.ts';
 import { Factory } from './factory.ts';
 
 const HOST = '127.0.0.1';
-const PORT = 8765;
+const PORT = Number(process.env.AI_FACTORY_PORT ?? 8765);
 const URL = `http://localhost:${PORT}`;
 const HOME = process.env.AI_FACTORY_HOME ?? join(homedir(), 'ai-factory-projects');
 

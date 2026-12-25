@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Project, Snapshot } from '../../server/project.ts';
+import type { Project, RepoChoice, Snapshot } from '../../server/project.ts';
 
 /** The live state of the factory. `snapshot` is null until the first update arrives. */
 export function useFactory() {
@@ -28,11 +28,13 @@ async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
   throw new Error(message ?? 'That didn’t work. Please try again.');
 }
 
-export const createProject = async (text: string, repo: string) =>
+export const createProject = async (text: string, repo?: RepoChoice) =>
   ((await (await ask('POST', '', { text, repo })).json()) as { id: string }).id;
 export const sendMessage = (id: string, text: string) => ask('POST', `/${id}/messages`, { text });
 export const approve = (p: Project) => ask('POST', `/${p.id}/approve`, { version: p.version });
-export const connectRepo = (id: string, repo: string) => ask('POST', `/${id}/repo`, { repo });
+export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/${id}/repo`, repo);
+export const githubAccounts = async () =>
+  (await (await fetch('/api/github-accounts')).json()) as string[];
 export const retry = (id: string) => ask('POST', `/${id}/retry`);
 export const deleteProject = (id: string) => ask('DELETE', `/${id}`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;

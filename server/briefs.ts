@@ -6,7 +6,8 @@ import type { Project } from './project.ts';
 const HOUSE_RULES = `House rules:
 - You work in a small software factory. The person you work for is not a specialist.
 - Write in short, plain sentences. Avoid jargon. No emoji and no markdown.
-- Every list item is one sentence. Keep the first version small.
+- Every list item is one sentence. Keep the first version small. Match its size to the idea: a tiny
+  idea gets a tiny app, without extras nobody asked for.
 - "say" is what you tell the person out loud in the meeting: one or two friendly sentences.
 - Be honest about anything you are unsure of.
 - The person has decided to build this. Help them do it well, and don't suggest buying something.
@@ -133,7 +134,7 @@ export const REPLY = brief(
 );
 
 export const SPLIT_WORK = brief(
-  `The proposal is approved. Split the work into two to six tasks, built one after another. The first task makes the smallest version that starts. Each later task adds something a person can see working. Choose the Docker image for the approved stack.\n\n${HOW_APPS_RUN}\n\n${WORKSHOP_RULES}`,
+  `The proposal is approved. Split the work into as few tasks as it needs, one to six, built one after another. A tiny app is one task. Build only what the proposal lists. The first task makes the smallest version that starts. Each later task adds something a person can see working. Choose the Docker image for the approved stack.\n\n${HOW_APPS_RUN}\n\n${WORKSHOP_RULES}`,
   z.object({ image, tasks: tasks.min(1), say }),
 );
 

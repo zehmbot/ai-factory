@@ -5,7 +5,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { command } from './command.ts';
 import { Trouble } from './trouble.ts';
 
-const LABEL = 'ai-factory';
 const APP_PORT = 3000;
 const COMMAND_LIMIT_S = 300;
 const START_LIMIT_MS = 4 * 60 * 1000;
@@ -35,6 +34,12 @@ const tail = (text: string) => (text.length > MAX_OUTPUT ? `…${text.slice(-MAX
 
 export class DockerWorkshop implements Workshop {
   readonly #apps = new Map<string, ChildProcess>();
+  /** Marks this factory's containers, so closing it leaves another factory's alone. */
+  readonly #label: string;
+
+  constructor(home: string) {
+    this.#label = `ai-factory=${home}`;
+  }
 
   async prepare(image: string) {
     await openDocker();
@@ -89,7 +94,7 @@ export class DockerWorkshop implements Workshop {
   }
 
   async close() {
-    const { output } = await command('docker', ['ps', '--quiet', '--filter', `label=${LABEL}`]);
+    const { output } = await command('docker', ['ps', '--quiet', '--filter', `label=${this.#label}`]);
     if (output) await command('docker', ['kill', ...output.split(/\s+/)]);
   }
 
@@ -99,7 +104,7 @@ export class DockerWorkshop implements Workshop {
     if ((await command('docker', ['start', name])).ok) return;
     const settings = [
       ['--name', name],
-      ['--label', LABEL],
+      ['--label', this.#label],
       ['--volume', `${folder}:/app`],
       ['--volume', `${depsOf(id)}:/app/node_modules`],
       ['--workdir', '/app'],
