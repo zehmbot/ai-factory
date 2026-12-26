@@ -61,6 +61,7 @@ interface, the Claude Agent SDK for the workers, and SQLite for saved projects.
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
 | `docker/godot/` | Godot in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
+| `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |
 | `server/app.ts` | Local web server |
 | `web/src/` | The interface. The office seen from above is in `floor/`, other pixel art in `art/`, shadcn/ui parts in `components/ui/` |
 

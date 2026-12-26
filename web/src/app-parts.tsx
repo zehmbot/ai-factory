@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
-import { appLink, connectRepo, pictureLink, showWindowsGame } from './api';
+import { appLink, connectRepo, pictureLink, playWindowsGame, showWindowsGame } from './api';
 import { THINGS } from './crew';
 import { ErrorText } from './ErrorText';
 import type { Part } from './Parts';
@@ -31,20 +31,10 @@ export const isReady = (project: Project) => ['demo', 'done'].includes(stageOf(p
 
 function Finished({ project: { id, kind, build, folder } }: { project: Project }) {
   const { issues, pictureAt, windowsGame } = build!;
-  const isGame = kind === 'game';
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          title="Opens in a new tab. The first time can take a minute."
-          render={<a href={appLink(id)} target="_blank" rel="noreferrer" />}
-          nativeButton={false}
-        >
-          {isGame ? <Play /> : <ExternalLink />}
-          {isGame ? 'Play in the browser' : 'Open the app'}
-        </Button>
-        {windowsGame && <WindowsGame id={id} />}
+        {windowsGame ? <WindowsGame id={id} /> : <InBrowser id={id} kind={kind} />}
       </div>
       {issues.length > 0 && <Unfixed issues={issues} />}
       {/* The picture takes whatever height the rest leaves. */}
@@ -75,18 +65,38 @@ const Unfixed = ({ issues }: Pick<Build, 'issues'>) => (
   </Alert>
 );
 
+function InBrowser({ id, kind }: Pick<Project, 'id' | 'kind'>) {
+  const isGame = kind === 'game';
+  return (
+    <Button
+      variant="outline"
+      title="Opens in a new tab. The first time can take a minute."
+      render={<a href={appLink(id)} target="_blank" rel="noreferrer" />}
+      nativeButton={false}
+    >
+      {isGame ? <Play /> : <ExternalLink />}
+      {isGame ? 'Play in the browser' : 'Open the app'}
+    </Button>
+  );
+}
+
+/** Browser builds of these games are only for the Test Engineer. */
 function WindowsGame({ id }: { id: string }) {
   const { busy, error, run } = useAction();
   return (
     <>
       <Button
         variant="outline"
-        title="Opens its folder, where you can double-click it. It runs directly on your PC, not in Docker."
+        title="Runs directly on your PC, not in Docker."
         disabled={busy}
-        onClick={() => run(() => showWindowsGame(id))}
+        onClick={() => run(() => playWindowsGame(id))}
       >
+        <Play />
+        {busy ? 'Opening…' : 'Play the game'}
+      </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => run(() => showWindowsGame(id))}>
         <FolderOpen />
-        Show the Windows game
+        Show in folder
       </Button>
       <ErrorText>{error}</ErrorText>
     </>

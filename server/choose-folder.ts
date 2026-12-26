@@ -27,6 +27,3 @@ export async function chooseFolder(current: string) {
   const { ok, output } = await command('powershell.exe', args, { env });
   return ok && output ? output : null;
 }
-
-/** Opens the file's folder with the file selected. Explorer reports failure even when it works. */
-export const showInExplorer = (file: string) => command('explorer.exe', [`/select,${file}`]);
