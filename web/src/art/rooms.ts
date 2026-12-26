@@ -1,8 +1,8 @@
-import type { RoleId } from '../../../server/project.ts';
+import type { RoleId } from '../../../server/crews.ts';
 import type { Mood } from '../crew';
 import { drawClawd } from './clawd';
 import {
-  BLUE, CREAM, DARK_WOOD, FLOOR, GREEN, GREY, INK, NIGHT, ORANGE, PALE, RED, SUN, WHITE, WOOD, type Rect,
+  BLUE, CREAM, DARK_WOOD, FLOOR, GREEN, GREY, INK, NIGHT, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD, type Rect,
 } from './pixels';
 
 export const ROOM_HEIGHT = 54;
@@ -80,6 +80,26 @@ const WEB_PAGE = [
   [2, 10, 44, 4, ORANGE], [2, 16, 13, 8, PALE], [17, 16, 13, 8, PALE], [32, 16, 14, 8, PALE],
   [4, 18, 6, 2, BLUE], [19, 18, 6, 2, BLUE], [34, 18, 6, 2, BLUE],
 ] as const;
+
+const TREASURE_TRAIL = [[4, 13], [10, 10], [17, 14], [24, 11], [31, 15], [38, 11], [43, 15]] as const;
+const COINS = [[10, 24], [14, 24], [22, 18], [26, 18], [30, 18]] as const;
+const BALL_SIZE = 9;
+
+/** A shaded ball lit by a lamp that circles it. */
+function litBall(r: Rect, cx: number, cy: number, t: number) {
+  const lamp = Math.cos(t / 8);
+  for (let x = -BALL_SIZE; x <= BALL_SIZE; x++) {
+    for (let y = -BALL_SIZE; y <= BALL_SIZE; y++) {
+      if (x * x + y * y < 82) r(cx + x, cy + y, 1, 1, shade((x * lamp - y * 0.8) / BALL_SIZE));
+    }
+  }
+}
+
+function shade(light: number) {
+  if (light > 0.55) return SUN;
+  if (light > 0.05) return ORANGE;
+  return light > -0.5 ? '#a9523a' : '#5e2e27';
+}
 
 const SCENES: Record<RoleId, Scene> = {
   research: {
@@ -248,6 +268,86 @@ const SCENES: Record<RoleId, Scene> = {
       r(x + 2, y + 2, 2, 1, WHITE);
       r(x + 7, y + 6, 2, 2, DARK_WOOD);
       r(x + 9, y + 8, 2, 2, DARK_WOOD);
+    },
+  },
+  gamedesign: {
+    wall: PALE,
+    x: centre,
+    y: 33,
+    arms: (t) => (t % 14 < 5 ? [-3, 0] : [0, -2]),
+    behind(r, w, t) {
+      const x = w / 2 - 24;
+      r(x - 1, 5, 50, 18, DARK_WOOD);
+      r(x, 6, 48, 16, CREAM);
+      TREASURE_TRAIL.slice(0, Math.floor(t / 7) % 9).forEach(([a, y], i) => r(x + a, y, 2, 2, i === 6 ? RED : WOOD));
+      r(x + 2, 17, 5, 3, GREEN);
+      r(x + 33, 8, 6, 3, BLUE);
+    },
+    inFront(r, w, t) {
+      const x = w / 2 - 20;
+      const die = 38 - (t % 14 < 3 ? 3 : 0);
+      r(x, 42, 40, 2, WOOD);
+      r(x + 1, 44, 38, 7, DARK_WOOD);
+      r(x + 6, die, 4, 4, WHITE);
+      r(x + 7, die + 1, 1, 1, INK);
+      r(x + 29, 39, 2, 3, RED);
+      r(x + 33, 39, 2, 3, BLUE);
+    },
+  },
+  level: {
+    wall: CREAM,
+    x: (w) => w / 2 + 9,
+    look: -1,
+    arms: (t) => (t % 8 < 4 ? [-4, 0] : [-2, 0]),
+    behind(r, w, t) {
+      const x = w / 2 - 32;
+      const placed = 4 + (Math.floor(t / 5) % 13);
+      screen(r, x, 5, 38, 30, '#9fd2df');
+      for (let i = 0; i < Math.min(placed, 9); i++) {
+        r(x + i * 4, 31, 3, 4, WOOD);
+        r(x + i * 4, 31, 3, 1, GREEN);
+      }
+      for (const [a, y] of COINS.slice(0, Math.max(0, placed - 9))) r(x + a, y, 3, 3, SUN);
+      r(x + 3, 28, 3, 3, ORANGE);
+      r(w - 10, 42, 8, 6, WOOD);
+      r(w - 9, 36, 6, 6, SUN);
+    },
+  },
+  art: {
+    wall: PALE,
+    x: (w) => w / 2 + 6,
+    look: -1,
+    arms: (t) => (t % 6 < 3 ? [-2, 0] : [-1, 0]),
+    behind(r, w, t) {
+      const x = w / 2 - 26;
+      screen(r, x, 5, 28, 26);
+      litBall(r, x + 14, 18, t);
+      r(x + 10, 32, 8, 14, GREY);
+      r(x + 4, 46, 20, 2, INK);
+      plant(r, w - 9);
+    },
+  },
+  gamedev: {
+    wall: CREAM,
+    x: (w) => w / 2 + 4,
+    look: -1,
+    arms: typing,
+    behind(r, w, t) {
+      const x = w / 2 - 24;
+      const beat = t % 16;
+      const jump = beat < 8 ? Math.min(beat, 7 - beat, 4) : 0;
+      r(x, 4, 24, 44, PURPLE);
+      r(x + 2, 6, 20, 4, SUN);
+      screen(r, x + 3, 13, 18, 15);
+      r(x + 3, 26, 18, 2, GREEN);
+      r(x + 6, 23 - jump, 4, 3, ORANGE);
+      r(x + 18 - beat, 23, 2, 3, RED);
+      r(x + 2, 31, 20, 4, INK);
+      r(x + 5, 29, 1, 3, GREY);
+      r(x + 4, 28, 3, 2, RED);
+      r(x + 13, 32, 2, 1, SUN);
+      r(x + 17, 32, 2, 1, BLUE);
+      plant(r, w - 9);
     },
   },
 };

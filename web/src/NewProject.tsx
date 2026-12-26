@@ -1,24 +1,40 @@
 import { useState } from 'react';
+import { CREWS, type Kind } from '../../server/crews.ts';
 import type { RepoChoice } from '../../server/project.ts';
 import { createProject } from './api';
 import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
 import { FLOOR, PALE, WHITE } from './art/pixels';
-import { WORKERS } from './crew';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
 import { useAction } from './useAction';
 
-const SPACE_PER_WORKER = 20;
+const SPACE_PER_WORKER = 18;
+
+const KINDS: { kind: Kind; label: string; example: string }[] = [
+  {
+    kind: 'web',
+    label: 'Web app',
+    example: 'A booking page for my barber shop that reminds customers the day before',
+  },
+  {
+    kind: 'game',
+    label: 'Game',
+    example: 'A cave runner where your lantern slowly goes out',
+  },
+];
 
 export function NewProject() {
+  const [kind, setKind] = useState<Kind>('web');
   const [idea, setIdea] = useState('');
   const [repo, setRepo] = useState<RepoChoice>(NO_REPO);
   const { busy, error, run } = useAction();
 
+  const { roles } = CREWS[kind];
+
   const start = () =>
     run(async () => {
-      location.hash = officeOf(await createProject(idea, repo.url ? repo : undefined));
+      location.hash = officeOf(await createProject(kind, idea, repo.url ? repo : undefined));
     });
 
   return (
@@ -38,16 +54,30 @@ export function NewProject() {
             r(0, 0, w, 24, PALE);
             r(0, 23, w, 1, WHITE);
             r(0, 24, w, 6, FLOOR);
-            const left = (w - WORKERS.length * SPACE_PER_WORKER) / 2 + 2;
-            WORKERS.forEach((who, i) =>
+            const left = (w - roles.length * SPACE_PER_WORKER) / 2 + 1;
+            roles.forEach((who, i) =>
               drawClawd(r, who, left + i * SPACE_PER_WORKER, 16, { t: t + i * 9, bob: (t + i * 3) % 16 < 8 }),
             );
           }}
         />
       </div>
       <h1>
-        <label htmlFor="idea">What web app should we build?</label>
+        <label htmlFor="idea">What should we build?</label>
       </h1>
+      <fieldset className="kinds">
+        <legend className="unseen">Kind of project</legend>
+        {KINDS.map((option) => (
+          <label key={option.kind}>
+            <input
+              type="radio"
+              name="kind"
+              checked={option.kind === kind}
+              onChange={() => setKind(option.kind)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
       <textarea
         id="idea"
         rows={4}
@@ -55,7 +85,7 @@ export function NewProject() {
         required
         value={idea}
         onChange={(e) => setIdea(e.target.value)}
-        placeholder="A booking page for my barber shop that reminds customers the day before"
+        placeholder={KINDS.find((option) => option.kind === kind)!.example}
         aria-describedby="idea-help"
       />
       <p id="idea-help">A sentence or two is enough. The team shows you a spec before anything gets built.</p>

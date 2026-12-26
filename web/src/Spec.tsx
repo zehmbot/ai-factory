@@ -14,7 +14,13 @@ export function Spec({ project }: { project: Project }) {
   return (
     <>
       <p>{proposal.summary}</p>
-      <h3>What it does</h3>
+      {proposal.play.length > 0 && (
+        <>
+          <h3>How it plays</h3>
+          <Points items={proposal.play} />
+        </>
+      )}
+      <h3>What it {project.kind === 'game' ? 'has' : 'does'}</h3>
       <Points items={proposal.features} />
       <h3>Not in the first version</h3>
       <Points items={proposal.leftOut} />

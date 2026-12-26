@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
 import { appLink, connectRepo, pictureLink } from './api';
+import { THINGS } from './crew';
 import { NO_REPO, RepoField } from './RepoField';
 import { Spec } from './Spec';
 import { useAction } from './useAction';
 
 /** The app itself once it runs, and how far the work is until then. */
 export function BuiltApp({ project }: { project: Project }) {
-  const { id, build, folder } = project;
+  const { id, kind, build, folder } = project;
   const stage = stageOf(project);
   const ready = stage === 'demo' || stage === 'done';
   return (
     <>
       {ready && build?.pictureAt && (
-        <img className="picture" src={pictureLink(id, build.pictureAt)} alt="The app’s first screen" />
+        <img className="picture" src={pictureLink(id, build.pictureAt)} alt={`The finished ${THINGS[kind]}`} />
       )}
       {ready && (
         <p className="open-app">
           <a className="button second" href={appLink(id)} target="_blank" rel="noreferrer">
-            Open the app
+            {kind === 'game' ? 'Play the game' : 'Open the app'}
           </a>
           <small>Opens in a new tab. The first time can take a minute.</small>
         </p>

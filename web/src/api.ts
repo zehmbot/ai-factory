@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Kind } from '../../server/crews.ts';
 import type { Project, RepoChoice, Snapshot } from '../../server/project.ts';
 
 /** The live state of the factory. `snapshot` is null until the first update arrives. */
@@ -28,8 +29,8 @@ async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
   throw new Error(message ?? 'That didn’t work. Please try again.');
 }
 
-export const createProject = async (text: string, repo?: RepoChoice) =>
-  ((await (await ask('POST', '', { text, repo })).json()) as { id: string }).id;
+export const createProject = async (kind: Kind, text: string, repo?: RepoChoice) =>
+  ((await (await ask('POST', '', { kind, text, repo })).json()) as { id: string }).id;
 export const sendMessage = (id: string, text: string) => ask('POST', `/${id}/messages`, { text });
 export const approve = (p: Project) => ask('POST', `/${p.id}/approve`, { version: p.version });
 export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/${id}/repo`, repo);

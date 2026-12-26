@@ -10,7 +10,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { toolsFor, type Kit } from './kit.ts';
-import type { Energy, RoleId } from './project.ts';
+import type { RoleId } from './crews.ts';
+import type { Energy } from './project.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 
 const MINUTE = 60 * 1000;
@@ -26,8 +27,12 @@ const ROLES: Record<RoleId, Role> = {
   pm: { model: SONNET, effort: 'medium' },
   cto: { model: OPUS, effort: 'high' },
   design: { model: SONNET, effort: 'medium' },
+  gamedesign: { model: SONNET, effort: 'medium' },
   front: { model: SONNET, effort: 'medium' },
   back: { model: SONNET, effort: 'medium' },
+  gamedev: { model: SONNET, effort: 'medium' },
+  art: { model: SONNET, effort: 'medium' },
+  level: { model: SONNET, effort: 'medium' },
   test: { model: SONNET, effort: 'low' },
   review: { model: OPUS, effort: 'high' },
 };

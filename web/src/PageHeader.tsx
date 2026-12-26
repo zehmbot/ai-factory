@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { stageOf, type Project } from '../../server/project.ts';
 import { retry } from './api';
-import { clock, headline, needsYou } from './crew';
+import { clock, headline, needsYou, THINGS } from './crew';
 import { useRoute } from './route';
 import { useAction } from './useAction';
 
@@ -12,7 +12,7 @@ export function PageHeader({ project, action }: { project: Project; action?: Rea
   const deciding = inMeeting && needsYou(project);
   const advice =
     stageOf(project) === 'demo'
-      ? 'Open the app, ask for any changes, then approve it.'
+      ? `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`
       : 'Read the spec, ask for any changes, then approve it.';
   const status = deciding ? advice : headline(project);
   return (

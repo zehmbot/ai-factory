@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import * as briefs from '../server/briefs.ts';
+import { BRIEFS } from '../server/briefs.ts';
+import type { RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
-import { accountFor, hasUnread, stageOf, type Issue, type RepoChoice, type RoleId, type Stage } from '../server/project.ts';
+import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
 import { AppDidNotStart } from '../server/workshop.ts';
@@ -26,16 +27,16 @@ let outside: Outside;
 
 const usual = () =>
   new Map<unknown, unknown>([
-    [briefs.RESEARCH.answer, { name: 'Barber Book', findings: ['People forget'], say: 'Hi' }],
-    [briefs.SPEC.answer, { summary: 'S', features: ['F'], leftOut: ['L'], say: 'Spec' }],
-    [briefs.BUILD_PLAN.answer, { stack: STACK, build: ['B'], say: 'Plan' }],
-    [briefs.SCREENS.answer, { screens: ['Home'], look: ['Warm'], say: 'Screens' }],
-    [briefs.OPINION.answer, { agree: true, say: 'Fine' }],
-    [briefs.SPLIT_WORK.answer, { image: 'golang:1.27', tasks: [issue('show times'), issue('take bookings')], say: 'Go' }],
-    [briefs.TEST.answer, { issues: [], say: 'Works' }],
-    [briefs.REVIEW.answer, { issues: [], say: 'Clean' }],
+    [BRIEFS.web.research.answer, { name: 'Barber Book', findings: ['People forget'], say: 'Hi' }],
+    [BRIEFS.web.spec.answer, { summary: 'S', features: ['F'], leftOut: ['L'], say: 'Spec' }],
+    [BRIEFS.web.buildPlan.answer, { stack: STACK, build: ['B'], say: 'Plan' }],
+    [BRIEFS.web.design.answer, { screens: ['Home'], look: ['Warm'], say: 'Screens' }],
+    [BRIEFS.web.opinion.answer, { agree: true, say: 'Fine' }],
+    [BRIEFS.web.splitWork.answer, { image: 'golang:1.27', tasks: [issue('show times'), issue('take bookings')], say: 'Go' }],
+    [BRIEFS.web.test.answer, { issues: [], say: 'Works' }],
+    [BRIEFS.web.review.answer, { issues: [], say: 'Clean' }],
     [
-      briefs.REPLY.answer,
+      BRIEFS.web.reply.answer,
       {
         reply: 'Done',
         proposal: { summary: 'S2', features: ['F'], leftOut: [], screens: ['Home'], look: ['Warm'], stack: STACK, build: ['B'] },
@@ -60,7 +61,7 @@ const reach = (stage: Stage) => vi.waitFor(() => expect(stageOf(project())).toBe
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
 
 async function reachDemo(repo?: RepoChoice) {
-  const id = await factory.create('An idea', repo);
+  const id = await factory.create('web', 'An idea', repo);
   await reach('meeting');
   await factory.approve(id, 1);
   await reach('demo');
@@ -91,10 +92,10 @@ beforeEach(() => {
       push: vi.fn(async () => {}),
       accounts: async () => [],
     },
-    openBrowser: async () => ({
-      visit: async () => ({ text: '', errors: [], picture: Buffer.from('jpg') }),
+    openBrowser: vi.fn(async () => ({
+      visit: async () => ({ text: '', read: null, errors: [], pictures: [Buffer.from('jpg')] }),
       close: async () => {},
-    }),
+    })),
   };
   factory = new Factory(home, outside);
 });
@@ -102,7 +103,7 @@ beforeEach(() => {
 afterEach(() => factory.stop());
 
 test('an idea becomes a spec with a stack the developers agreed on', async () => {
-  const id = await factory.create('Text customers before their haircut');
+  const id = await factory.create('web', 'Text customers before their haircut');
   await reach('meeting');
   const asked = jobs.map((job) => job.role);
   expect(asked).toEqual(['research', 'pm', 'cto', 'design', 'front', 'back']);
@@ -117,9 +118,9 @@ test('an idea becomes a spec with a stack the developers agreed on', async () =>
 
 test('when a developer disagrees, the CTO decides again', async () => {
   const better = [{ part: 'server', choice: 'Python', why: 'Simpler' }];
-  special.set(briefs.OPINION.answer, [{ agree: false, say: 'Use Python' }]);
-  special.set(briefs.SETTLE_STACK.answer, [{ stack: better, build: ['B'], say: 'Agreed' }]);
-  await factory.create('An idea');
+  special.set(BRIEFS.web.opinion.answer, [{ agree: false, say: 'Use Python' }]);
+  special.set(BRIEFS.web.settleStack.answer, [{ stack: better, build: ['B'], say: 'Agreed' }]);
+  await factory.create('web', 'An idea');
   await reach('meeting');
   expect(jobs.at(-1)).toMatchObject({ role: 'cto' });
   expect(jobs.at(-1)!.prompt).toContain('Use Python');
@@ -127,7 +128,7 @@ test('when a developer disagrees, the CTO decides again', async () => {
 });
 
 test('a message in the meeting updates the spec', async () => {
-  const id = await factory.create('An idea');
+  const id = await factory.create('web', 'An idea');
   await reach('meeting');
   factory.send(id, 'Add email');
   await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
@@ -141,7 +142,7 @@ test('a message in the meeting updates the spec', async () => {
 });
 
 test('a note sent early is answered before you approve', async () => {
-  const id = await factory.create('An idea');
+  const id = await factory.create('web', 'An idea');
   factory.send(id, 'Keep it tiny');
   await reach('meeting');
   await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
@@ -161,8 +162,8 @@ test('an approved spec becomes a tested app, saved task by task', async () => {
 });
 
 test('problems go back to the developers, then everything is checked again', async () => {
-  special.set(briefs.TEST.answer, [{ issues: [issue('button is dead')], say: 'Broken' }]);
-  special.set(briefs.REVIEW.answer, [{ issues: [issue('password is shown')], say: 'Unsafe' }]);
+  special.set(BRIEFS.web.test.answer, [{ issues: [issue('button is dead')], say: 'Broken' }]);
+  special.set(BRIEFS.web.review.answer, [{ issues: [issue('password is shown')], say: 'Unsafe' }]);
   await reachDemo();
   expect(saved).toHaveLength(4);
   expect(saved[3]).toMatch(/^fix: .*button is dead/);
@@ -173,7 +174,7 @@ test('problems go back to the developers, then everything is checked again', asy
 
 test('after three rounds the remaining problems come to you', async () => {
   const broken = () => ({ issues: [issue('still broken')], say: 'Hm' });
-  special.set(briefs.TEST.answer, [broken(), broken(), broken()]);
+  special.set(BRIEFS.web.test.answer, [broken(), broken(), broken()]);
   await reachDemo();
   expect(project().build).toMatchObject({ round: 3, issues: [issue('still broken')] });
 });
@@ -187,7 +188,7 @@ test('an app that does not start goes back without a test', async () => {
 
 test('asking for a change at the demo starts more work', async () => {
   const id = await reachDemo();
-  special.set(briefs.DEMO_REPLY.answer, [{ reply: 'On it', tasks: [issue('add colours')] }]);
+  special.set(BRIEFS.web.demoReply.answer, [{ reply: 'On it', tasks: [issue('add colours')] }]);
   factory.send(id, 'More colour');
   await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
   await vi.waitFor(() => expect(saved).toContain('feat: add colours'));
@@ -220,7 +221,7 @@ test('a failed push waits for you and can be tried again', async () => {
 
 test('running out of energy pauses, then continues by itself', async () => {
   failures.pm = new OutOfEnergy(Date.now() / 1000 + 0.2);
-  await factory.create('An idea');
+  await factory.create('web', 'An idea');
   await vi.waitFor(() => expect(project().problem).not.toBeNull());
   expect(project().workers.pm.status).toBe('stuck');
   await reach('meeting');
@@ -229,7 +230,7 @@ test('running out of energy pauses, then continues by itself', async () => {
 
 test('one failed worker does not lose the work of another', async () => {
   failures.cto = new Trouble('Try again.');
-  const id = await factory.create('An idea');
+  const id = await factory.create('web', 'An idea');
   await vi.waitFor(() => expect(project().problem?.message).toBe('Try again.'));
   expect(project().proposal?.screens).toEqual(['Home']);
   factory.retry(id);
@@ -239,7 +240,7 @@ test('one failed worker does not lose the work of another', async () => {
 
 test('unfinished work continues after a restart', async () => {
   frozen = 'pm';
-  const id = await factory.create('An idea');
+  const id = await factory.create('web', 'An idea');
   await vi.waitFor(() => expect(timesAsked('pm')).toBe(1));
   await factory.stop();
 
@@ -253,7 +254,7 @@ test('unfinished work continues after a restart', async () => {
 
 test('only two workers work at once', async () => {
   frozen = 'research';
-  await Promise.all(['One', 'Two', 'Three'].map((idea) => factory.create(idea)));
+  await Promise.all(['One', 'Two', 'Three'].map((idea) => factory.create('web', idea)));
   await vi.waitFor(() => expect(timesAsked('research')).toBe(2));
   const waiting = factory.snapshot().projects.filter((p) => p.workers.research.status === 'idle');
   expect(waiting).toHaveLength(1);
@@ -261,7 +262,7 @@ test('only two workers work at once', async () => {
 
 test('deleting a project stops its work', async () => {
   frozen = 'research';
-  const id = await factory.create('An idea');
+  const id = await factory.create('web', 'An idea');
   await factory.delete(id);
   expect(factory.snapshot().projects).toEqual([]);
   expect(outside.workshop.remove).toHaveBeenCalledWith(id);
@@ -273,4 +274,31 @@ test('the GitHub account follows the repository unless you pick one', () => {
   expect(accountFor({ url, account: 'ann' }, ['ann', 'bob'])).toBe('ann');
   expect(accountFor({ url: 'https://github.com/team/x', account: null }, ['ann', 'bob'])).toBe('ann');
   expect(accountFor({ url, account: null }, [])).toBeNull();
+});
+
+test('a game gets its own crew, rules and frozen time', async () => {
+  const { game } = BRIEFS;
+  const design = { play: ['Jump'], screens: ['Start'], look: ['Neon'], say: 'Fun' };
+  special.set(game.research.answer, [{ name: 'Cave Run', findings: ['F'], say: 'Hi' }]);
+  special.set(game.spec.answer, [{ summary: 'S', features: ['F'], leftOut: [], say: 'S' }]);
+  special.set(game.buildPlan.answer, [{ stack: STACK, build: ['B'], say: 'P' }]);
+  special.set(game.design.answer, [design]);
+  special.set(game.opinion.answer, [
+    { agree: true, say: 'A' },
+    { agree: true, say: 'A' },
+  ]);
+  const tasks = [{ title: 'first jump', details: 'D', owner: 'gamedev' }];
+  special.set(game.splitWork.answer, [{ image: 'node:24', tasks, say: 'Go' }]);
+  special.set(game.test.answer, [{ issues: [], say: 'Fun' }]);
+  special.set(game.review.answer, [{ issues: [], say: 'Clean' }]);
+
+  const id = await factory.create('game', 'A cave runner');
+  await reach('meeting');
+  expect(project().proposal).toMatchObject({ play: ['Jump'], look: ['Neon'] });
+  expect(guestsOf(project())).toEqual(['research', 'pm', 'cto', 'gamedesign', 'gamedev', 'art']);
+  await factory.approve(id, 1);
+  await reach('demo');
+  expect(outside.openBrowser).toHaveBeenCalledWith(expect.any(String), { frozen: true });
+  expect(jobs.map((job) => job.role)).not.toContain('front');
+  expect(jobs[0]!.prompt).toContain('browser game');
 });

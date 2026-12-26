@@ -50,9 +50,9 @@ const runTool = (run: (script: string) => Promise<string>) =>
 const tryAppTool = (app: LiveApp) =>
   tool(
     'try_app',
-    'Uses the app in a real browser, starting it with start.sh if needed. Opens a path if you give one, does the actions in ' +
-      'order, then returns the visible text, any errors, and a picture. The page stays open ' +
-      'between calls. Targets are Playwright selectors, such as role=button[name="Save"].',
+    'Uses the app in a real browser, starting it with start.sh if needed. Opens a path if you give ' +
+      'one, does the actions in order, then returns the visible text, any errors, and a picture. ' +
+      'The page stays open between calls.',
     {
       restart: z.boolean().optional().describe('Restart the app first, to see changed code'),
       path: z.string().optional().describe('Such as /bookings'),
@@ -60,12 +60,29 @@ const tryAppTool = (app: LiveApp) =>
       actions: z
         .array(
           z.object({
-            do: z.enum(['click', 'fill', 'select', 'press']),
-            target: z.string(),
-            value: z.string().optional().describe('Text to fill, option to select, or key to press'),
+            do: z.enum(['click', 'fill', 'select', 'press', 'hold', 'wait', 'picture']),
+            target: z
+              .string()
+              .optional()
+              .describe('A Playwright selector, such as role=button[name="Save"]'),
+            value: z
+              .string()
+              .optional()
+              .describe('Text to fill, option to select, or keys such as ArrowRight+Space'),
+            ms: z.number().optional().describe('How long to hold or wait at most'),
+            until: z
+              .string()
+              .optional()
+              .describe('For wait: JavaScript that stops the wait when true'),
           }),
         )
         .optional(),
+      times: z.number().optional().describe('Repeat all the actions, up to 100 times'),
+      read: z
+        .string()
+        .optional()
+        .describe('JavaScript to read from the page afterwards, such as document.title'),
+      cover: z.boolean().optional().describe('Use the last picture to show the project to the person'),
     },
     async (visit) => {
       const sight = await app.visit(visit).catch((error: unknown) => {
@@ -75,12 +92,19 @@ const tryAppTool = (app: LiveApp) =>
       if (sight instanceof AppDidNotStart) {
         return { content: [{ type: 'text', text: `The app did not start.\n${sight.message}` }] };
       }
-      const { text, errors, picture } = sight;
-      const problems = errors.length > 0 ? `\n\nErrors:\n${errors.join('\n')}` : '';
+      const report = [
+        sight.text,
+        ...(sight.read === null ? [] : [`Read:\n${sight.read}`]),
+        ...(sight.errors.length > 0 ? [`Errors:\n${sight.errors.join('\n')}`] : []),
+      ];
       return {
         content: [
-          { type: 'text', text: text + problems },
-          { type: 'image', data: picture.toString('base64'), mimeType: 'image/jpeg' },
+          { type: 'text', text: report.join('\n\n') },
+          ...sight.pictures.map((picture) => ({
+            type: 'image' as const,
+            data: picture.toString('base64'),
+            mimeType: 'image/jpeg',
+          })),
         ],
       };
     },

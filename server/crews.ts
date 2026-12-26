@@ -1,0 +1,48 @@
+/** Who works on each kind of project. Shared by the server and the interface. */
+
+export type Kind = 'web' | 'game';
+export type DeveloperId = 'front' | 'back' | 'gamedev' | 'art' | 'level';
+export type RoleId =
+  | 'research'
+  | 'pm'
+  | 'cto'
+  | 'design'
+  | 'gamedesign'
+  | DeveloperId
+  | 'test'
+  | 'review';
+export type Seat = RoleId | 'you';
+
+type Crew = {
+  /** Everyone with an office, in the order of the offices. */
+  roles: RoleId[];
+  /** Decides what people see and do. */
+  designer: 'design' | 'gamedesign';
+  /** Who can be given a task. */
+  developers: DeveloperId[];
+  /** The developers who have a say in the stack. */
+  advisers: DeveloperId[];
+  /** Fixes it when nothing starts. */
+  lead: DeveloperId;
+  /** Shows the finished work in the last meeting, together with the advisers and checkers. */
+  host: RoleId;
+};
+
+export const CREWS: Record<Kind, Crew> = {
+  web: {
+    roles: ['research', 'pm', 'cto', 'design', 'front', 'back', 'test', 'review'],
+    designer: 'design',
+    developers: ['front', 'back'],
+    advisers: ['front', 'back'],
+    lead: 'back',
+    host: 'pm',
+  },
+  game: {
+    roles: ['research', 'pm', 'cto', 'gamedesign', 'level', 'art', 'gamedev', 'test', 'review'],
+    designer: 'gamedesign',
+    developers: ['gamedev', 'art', 'level'],
+    advisers: ['gamedev', 'art'],
+    lead: 'gamedev',
+    host: 'gamedesign',
+  },
+};

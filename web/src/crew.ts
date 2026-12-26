@@ -1,12 +1,5 @@
-import {
-  guestsOf,
-  hasUnread,
-  isMeeting,
-  stageOf,
-  type Project,
-  type RoleId,
-  type Seat,
-} from '../../server/project.ts';
+import { CREWS, type Kind, type RoleId, type Seat } from '../../server/crews.ts';
+import { guestsOf, hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
 
 export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
@@ -15,6 +8,10 @@ export const NAMES: Record<RoleId, string> = {
   design: 'UI Designer',
   front: 'Frontend Developer',
   back: 'Backend Developer',
+  gamedesign: 'Game Designer',
+  level: 'Level Designer',
+  art: 'Technical Artist',
+  gamedev: 'Game Developer',
   test: 'Test Engineer',
   review: 'Code Reviewer',
 };
@@ -27,12 +24,17 @@ export const SEAT_NAMES: Record<Seat, string> = {
   design: 'Design',
   front: 'Frontend',
   back: 'Backend',
+  gamedesign: 'Design',
+  level: 'Levels',
+  art: 'Art',
+  gamedev: 'Code',
   test: 'Tester',
   review: 'Reviewer',
   you: 'You',
 };
 
-export const WORKERS = Object.keys(NAMES) as RoleId[];
+/** What the crew is making, in the words of the interface. */
+export const THINGS: Record<Kind, string> = { web: 'app', game: 'game' };
 
 export type Mood = Project['workers'][RoleId]['status'] | 'away';
 
@@ -52,13 +54,14 @@ export function shortStatus(p: Project) {
 }
 
 export function headline(p: Project) {
+  const thing = THINGS[p.kind];
   switch (stageOf(p)) {
     case 'research':
       return 'The Trend Researcher is looking into your idea.';
     case 'spec':
       return 'The Product Manager is writing the spec.';
     case 'plan':
-      return 'The CTO is choosing a stack while the UI Designer plans the screens.';
+      return `The CTO is choosing a stack while the ${NAMES[CREWS[p.kind].designer]} plans the design.`;
     case 'stack':
       return 'The team is discussing the stack.';
     case 'meeting':
@@ -71,9 +74,9 @@ export function headline(p: Project) {
       return `Building, task ${next + 1} of ${tasks.length}: ${tasks[next]!.title}.`;
     }
     case 'check':
-      return 'The team is testing the app and reading the code.';
+      return `The team is testing the ${thing} and reading the code.`;
     case 'demo':
-      return hasUnread(p) ? 'The team is answering you.' : 'The app is ready, and the team wants to show you.';
+      return hasUnread(p) ? 'The team is answering you.' : `The ${thing} is ready, and the team wants to show you.`;
     case 'done':
       if (hasUnread(p)) return 'The team is answering you.';
       if (p.repo?.pushed) return 'Finished, and saved on GitHub.';

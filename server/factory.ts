@@ -5,23 +5,9 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import {
-  BUILD_PLAN,
-  buildTask,
-  DEMO_REPLY,
-  OPINION,
-  REPLY,
-  RESEARCH,
-  REVIEW,
-  SCREENS,
-  SETTLE_STACK,
-  SPEC,
-  SPLIT_WORK,
-  TEST,
-  writePrompt,
-  type Brief,
-} from './briefs.ts';
+import { BRIEFS, writePrompt, type Brief } from './briefs.ts';
 import { openAppBrowser } from './browser.ts';
+import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { gitHistory, type History } from './history.ts';
 import type { Kit } from './kit.ts';
@@ -30,17 +16,16 @@ import {
   hasUnread,
   stageOf,
   type Build,
-  type DeveloperId,
   type Energy,
   type Issue,
   type Project,
+  type Proposal,
   type RepoChoice,
-  type RoleId,
   type Snapshot,
   type Task,
   type Worker,
 } from './project.ts';
-import { DEVELOPERS, newProject, ROLES, setWorker, specFile, upgrade } from './records.ts';
+import { newProject, setWorker, specFile, upgrade } from './records.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
 import { AppDidNotStart, DockerWorkshop, type Place, type Workshop } from './workshop.ts';
@@ -124,9 +109,9 @@ export class Factory {
     this.#db.close();
   }
 
-  async create(idea: string, repo?: RepoChoice) {
+  async create(kind: Kind, idea: string, repo?: RepoChoice) {
     if (repo) await this.#outside.history.checkRepo(repo);
-    const p = newProject(idea);
+    const p = newProject(kind, idea);
     if (repo) p.repo = { ...repo, pushed: false };
     this.#projects.set(p.id, p);
     this.#save(p);
@@ -242,10 +227,10 @@ export class Factory {
       case 'plan':
         return [
           ...(p.proposal!.stack.length > 0 ? [] : [this.#planBuild]),
-          ...(p.proposal!.screens.length > 0 ? [] : [this.#sketchScreens]),
+          ...(p.proposal!.screens.length > 0 ? [] : [this.#sketchDesign]),
         ];
       case 'stack': {
-        const silent = DEVELOPERS.filter((id) => p.opinions[id] === undefined);
+        const silent = CREWS[p.kind].advisers.filter((id) => p.opinions[id] === undefined);
         return silent.length > 0 ? silent.map((id) => this.#askAboutStack(id)) : [this.#settleStack];
       }
       case 'meeting':
@@ -265,21 +250,21 @@ export class Factory {
   }
 
   readonly #research: Step = async (p, signal) => {
-    const answer = await this.#work(p, 'research', 'Looking into your idea', RESEARCH, signal);
+    const answer = await this.#work(p, 'research', 'Looking into your idea', BRIEFS[p.kind].research, signal);
     p.name = answer.name;
     p.findings = answer.findings;
     this.#finish(p, 'research', answer.say, 'Shared the research');
   };
 
   readonly #writeSpec: Step = async (p, signal) => {
-    const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', SPEC, signal);
-    p.proposal = { ...spec, screens: [], look: [], stack: [], build: [] };
+    const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', BRIEFS[p.kind].spec, signal);
+    p.proposal = { ...spec, play: [], screens: [], look: [], stack: [], build: [] };
     p.version = 1;
     this.#finish(p, 'pm', say, 'Finished the spec');
   };
 
   readonly #planBuild: Step = async (p, signal) => {
-    const answer = await this.#work(p, 'cto', 'Planning how to build it', BUILD_PLAN, signal);
+    const answer = await this.#work(p, 'cto', 'Planning how to build it', BRIEFS[p.kind].buildPlan, signal);
     Object.assign(p.proposal!, { stack: answer.stack, build: answer.build });
     this.#finish(p, 'cto', answer.say, 'Proposed a stack');
   };
@@ -287,30 +272,33 @@ export class Factory {
   readonly #askAboutStack =
     (id: DeveloperId): Step =>
     async (p, signal) => {
-      const answer = await this.#work(p, id, 'Thinking about the stack', OPINION, signal);
+      const answer = await this.#work(p, id, 'Thinking about the stack', BRIEFS[p.kind].opinion, signal);
       p.opinions[id] = answer.agree;
-      p.stackSettled = DEVELOPERS.every((other) => p.opinions[other]);
+      p.stackSettled = CREWS[p.kind].advisers.every((other) => p.opinions[other]);
       this.#finish(p, id, answer.say, answer.agree ? 'Agreed with the stack' : 'Suggested another stack');
     };
 
   readonly #settleStack: Step = async (p, signal) => {
-    const answer = await this.#work(p, 'cto', 'Deciding on the stack', SETTLE_STACK, signal);
+    const answer = await this.#work(p, 'cto', 'Deciding on the stack', BRIEFS[p.kind].settleStack, signal);
     Object.assign(p.proposal!, { stack: answer.stack, build: answer.build });
     p.stackSettled = true;
     this.#finish(p, 'cto', answer.say, 'Decided on the stack');
   };
 
-  readonly #sketchScreens: Step = async (p, signal) => {
-    const answer = await this.#work(p, 'design', 'Sketching the screens', SCREENS, signal);
-    Object.assign(p.proposal!, { screens: answer.screens, look: answer.look });
-    this.#finish(p, 'design', answer.say, 'Finished the screens');
+  readonly #sketchDesign: Step = async (p, signal) => {
+    const { designer } = CREWS[p.kind];
+    const { design } = BRIEFS[p.kind];
+    const { say, ...decisions } = await this.#work(p, designer, 'Sketching the design', design, signal);
+    Object.assign(p.proposal!, decisions);
+    this.#finish(p, designer, say, 'Finished the design');
   };
 
   readonly #reply: Step = async (p, signal) => {
     const read = p.chat.length;
-    const answer = await this.#work(p, 'pm', 'Answering you', REPLY, signal);
-    if (answer.proposal && !isDeepStrictEqual(answer.proposal, p.proposal)) {
-      p.proposal = answer.proposal;
+    const answer = await this.#work(p, 'pm', 'Answering you', BRIEFS[p.kind].reply, signal);
+    const proposal: Proposal = Object.assign({ ...p.proposal! }, answer.proposal);
+    if (!isDeepStrictEqual(proposal, p.proposal)) {
+      p.proposal = proposal;
       p.version++;
     }
     p.answered = read;
@@ -318,7 +306,7 @@ export class Factory {
   };
 
   readonly #splitWork: Step = async (p, signal) => {
-    const answer = await this.#work(p, 'cto', 'Splitting up the work', SPLIT_WORK, signal);
+    const answer = await this.#work(p, 'cto', 'Splitting up the work', BRIEFS[p.kind].splitWork, signal);
     setWorker(p, 'cto', 'working', `Getting ${answer.image} ready`);
     this.#save(p);
     await this.#outside.workshop.prepare(answer.image);
@@ -340,7 +328,7 @@ export class Factory {
     const app = this.#liveApp(p);
     try {
       const kit = { ...this.#usingKit(p, app, signal), canEdit: true };
-      const answer = await this.#work(p, task.owner, doing, buildTask(task), signal, kit);
+      const answer = await this.#work(p, task.owner, doing, forTask(p.kind, task), signal, kit);
       await this.#outside.history.save(p.folder!, `${task.kind}: ${task.title}`);
       task.done = true;
       this.#finish(p, task.owner, answer.say, `Finished: ${task.title}`);
@@ -354,15 +342,15 @@ export class Factory {
     this.#save(p);
     const app = this.#liveApp(p);
     try {
-      await this.#takePicture(p, app);
+      // The first screen represents the project until the tester picks a better picture.
+      await app.visit({ path: '/', cover: true });
       const kit = this.#usingKit(p, app, signal);
-      const answer = await this.#work(p, 'test', 'Trying the app', TEST, signal, kit);
-      await this.#takePicture(p, app);
+      const answer = await this.#work(p, 'test', 'Trying the app', BRIEFS[p.kind].test, signal, kit);
       p.build!.tested = true;
       this.#report(p, 'test', answer.issues, answer.say);
     } catch (error) {
       if (!(error instanceof AppDidNotStart)) throw error;
-      const issue: Issue = { title: 'app does not start', details: error.message, owner: 'back' };
+      const issue: Issue = { title: 'app does not start', details: error.message, owner: CREWS[p.kind].lead };
       p.build!.tested = true;
       this.#report(p, 'test', [issue], 'The app didn’t start, so I sent it back.');
     } finally {
@@ -372,7 +360,7 @@ export class Factory {
 
   readonly #review: Step = async (p, signal) => {
     const kit = this.#readingKit(p);
-    const answer = await this.#work(p, 'review', 'Reading the code', REVIEW, signal, kit);
+    const answer = await this.#work(p, 'review', 'Reading the code', BRIEFS[p.kind].review, signal, kit);
     p.build!.reviewed = true;
     this.#report(p, 'review', answer.issues, answer.say);
   };
@@ -380,7 +368,7 @@ export class Factory {
   readonly #replyAtDemo: Step = async (p, signal) => {
     const read = p.chat.length;
     const kit = this.#readingKit(p);
-    const answer = await this.#work(p, 'cto', 'Answering you', DEMO_REPLY, signal, kit);
+    const answer = await this.#work(p, 'cto', 'Answering you', BRIEFS[p.kind].demoReply, signal, kit);
     if (answer.tasks.length > 0) {
       sendBack(p.build!, answer.tasks, 'feat');
       p.build!.round = 1;
@@ -402,7 +390,7 @@ export class Factory {
     const build = p.build!;
     build.issues.push(...issues);
     if (build.tested && build.reviewed && build.issues.length > 0 && build.round < CHECK_ROUNDS) {
-      sendBack(build, onePerDeveloper(build.issues), 'fix');
+      sendBack(build, onePerDeveloper(p.kind, build.issues), 'fix');
       build.round++;
     }
     this.#finish(p, who, say, issues.length > 0 ? 'Found something to fix' : 'Found nothing to fix');
@@ -417,10 +405,13 @@ export class Factory {
   });
 
   readonly #liveApp = (p: Project) =>
-    new LiveApp(() => this.#outside.workshop.start(placeOf(p)), this.#outside.openBrowser);
+    new LiveApp({
+      start: () => this.#outside.workshop.start(placeOf(p)),
+      openBrowser: (address) => this.#outside.openBrowser(address, { frozen: p.kind === 'game' }),
+      onCover: (picture) => this.#savePicture(p, picture),
+    });
 
-  async #takePicture(p: Project, app: LiveApp) {
-    const { picture } = await app.visit({ path: '/' });
+  #savePicture(p: Project, picture: Buffer) {
     mkdirSync(join(this.#home, '.pictures'), { recursive: true });
     writeFileSync(this.pictureFile(p.id), picture);
     p.build!.pictureAt = Date.now();
@@ -485,7 +476,7 @@ export class Factory {
       ? (error.resetsAt ?? Date.now() / 1000 + RETRY_WITHOUT_RESET_TIME_S)
       : null;
     p.problem = { message: messageOf(error), retryAt };
-    for (const id of ROLES) {
+    for (const id of CREWS[p.kind].roles) {
       const { status } = p.workers[id];
       if (status === 'working') setWorker(p, id, 'stuck', p.problem.message);
     }
@@ -533,9 +524,14 @@ const placeOf = ({ id, folder, build }: Project): Place => ({
   image: build!.image,
 });
 
+function forTask(kind: Kind, { title, details }: Task): Brief<{ say: string }> {
+  const { task, answer } = BRIEFS[kind].buildTask;
+  return { task: `${title}\n${details}\n\n${task}`, answer };
+}
+
 /** One job with several fixes costs far less of the Claude plan than several jobs. */
-const onePerDeveloper = (issues: Issue[]) =>
-  DEVELOPERS.flatMap((owner) => {
+const onePerDeveloper = (kind: Kind, issues: Issue[]) =>
+  CREWS[kind].developers.flatMap((owner) => {
     const theirs = issues.filter((issue) => issue.owner === owner);
     if (theirs.length === 0) return [];
     const title = theirs.map((issue) => issue.title).join(', ');

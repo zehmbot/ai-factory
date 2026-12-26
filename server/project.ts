@@ -1,8 +1,6 @@
 /** What the factory knows about one project. Shared by the server and the interface. */
 
-export type DeveloperId = 'front' | 'back';
-export type RoleId = 'research' | 'pm' | 'cto' | 'design' | DeveloperId | 'test' | 'review';
-export type Seat = RoleId | 'you';
+import { CREWS, type DeveloperId, type Kind, type RoleId, type Seat } from './crews.ts';
 
 export type Stage =
   | 'research'
@@ -20,6 +18,8 @@ export type Proposal = {
   summary: string;
   features: string[];
   leftOut: string[];
+  /** Games only: what the player does, the goal, and how it gets harder. */
+  play: string[];
   screens: string[];
   /** Colours, type and mood, exact enough for the developers to follow. */
   look: string[];
@@ -61,12 +61,13 @@ export function accountFor({ url, account }: RepoChoice, accounts: string[]) {
 
 export type Project = {
   id: string;
+  kind: Kind;
   created: number;
   name: string;
   idea: string;
   findings: string[];
   proposal: Proposal | null;
-  /** Whether each developer agrees with the CTO's stack. */
+  /** Whether each adviser agrees with the CTO's stack. */
   opinions: Partial<Record<DeveloperId, boolean>>;
   stackSettled: boolean;
   version: number;
@@ -103,11 +104,13 @@ export function stageOf(p: Project): Stage {
 export const hasUnread = ({ chat, answered }: Project) =>
   chat.slice(answered).some((message) => message.who === 'you');
 
-const SPEC_MEETING: RoleId[] = ['research', 'pm', 'cto', 'design', 'front', 'back'];
-const APP_MEETING: RoleId[] = ['pm', 'cto', 'front', 'back', 'test', 'review'];
-
 /** Who sits around the table when this project next has a meeting. */
-export const guestsOf = (p: Project) => (p.approved ? APP_MEETING : SPEC_MEETING);
+export function guestsOf({ kind, approved }: Project): RoleId[] {
+  const { host, designer, advisers } = CREWS[kind];
+  return approved
+    ? [host, 'cto', ...advisers, 'test', 'review']
+    : ['research', 'pm', 'cto', designer, ...advisers];
+}
 
 /** The team is waiting in the meeting room. */
 export const isMeeting = (p: Project) => ['meeting', 'demo'].includes(stageOf(p));

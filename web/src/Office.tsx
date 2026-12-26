@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import type { Project, RoleId } from '../../server/project.ts';
+import { CREWS, type RoleId } from '../../server/crews.ts';
+import type { Project } from '../../server/project.ts';
 import { deleteProject } from './api';
 import { PixelCanvas } from './art/PixelCanvas';
 import { drawRoom, ROOM_HEIGHT } from './art/rooms';
-import { lookAt, NAMES, needsYou, WORKERS } from './crew';
+import { lookAt, NAMES, needsYou } from './crew';
 import { PageHeader } from './PageHeader';
 import { meetingOf, NEW_PROJECT } from './route';
 import { useAction } from './useAction';
@@ -15,11 +16,12 @@ export function Office({ project }: { project: Project }) {
       Join the meeting
     </a>
   );
+  const { roles } = CREWS[project.kind];
   return (
     <>
       <PageHeader project={project} action={needsYou(project) && join} />
-      <ul className="rooms">
-        {WORKERS.map((id, i) => {
+      <ul className={roles.length % 3 === 0 ? 'rooms by-three' : 'rooms'}>
+        {roles.map((id, i) => {
           const { mood, doing } = lookAt(project, id);
           return (
             <li key={id}>

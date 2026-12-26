@@ -93,6 +93,8 @@ canvas { display: block; image-rendering: pixelated; }
 .room.stuck { background: var(--sun); }
 .room.working { border-color: #fff; }
 
+@media (min-width: 1100px) { .rooms.by-three { grid-template-columns: repeat(3, 1fr); } }
+
 /* Meeting room */
 .seats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); color: #fff; font-size: 0.875rem; font-weight: 500; line-height: 1.2; text-align: center; }
 .seats span { padding: 0.5rem 0.1rem; }
@@ -130,6 +132,12 @@ summary { cursor: pointer; font-weight: 650; padding-block: 0.6rem; }
 /* New project */
 .new-project { display: grid; gap: 1rem; max-width: 44rem; margin: 4vh auto 0; }
 .new-project h1 { margin-top: 1rem; }
+.kinds { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.kinds label { position: relative; display: grid; place-items: center; min-height: 2.75rem; padding: 0.4rem 1.25rem; border: 2px solid var(--ink); background: #fff; font-weight: 600; cursor: pointer; }
+.kinds label:has(:checked) { background: var(--ink); color: #fff; }
+.kinds label:has(:focus-visible) { outline: 3px solid #fff; box-shadow: 0 0 0 6px var(--ink); }
+.kinds input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .new-project button { justify-self: start; min-width: 9rem; }
 
 .field { display: grid; gap: 0.35rem; font-weight: 600; width: 100%; }

@@ -1,8 +1,9 @@
 # AI factory
 
-A pixel-art office where a crew of Claude agents turns your idea into a working web app.
+A pixel-art office where a crew of Claude agents turns your idea into a
+working web app or browser game.
 
-1. **You describe an idea.** The team researches it, writes a spec, and discusses which stack fits.
+1. **You describe an idea** and pick web app or game. The right crew researches it, writes a spec, and discusses which stack fits.
 2. **You approve the spec and the stack** in the meeting room, or ask for changes.
 3. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
@@ -41,13 +42,14 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 | Part | Job |
 |---|---|
 | `server/factory.ts` | Moves a project through its stages, and resumes after a restart |
+| `server/crews.ts` | Who works on each kind of project |
 | `server/project.ts` | What a project is and which stage it is in, shared with the interface |
 | `server/records.ts` | Creates and upgrades saved projects, and writes `SPEC.md` |
 | `server/briefs.ts` | What each worker is asked, and the shape of the answer |
 | `server/worker.ts` | Runs one worker with its own model and effort |
 | `server/kit.ts` | The tools a worker gets, and the walls around them |
 | `server/workshop.ts` | Runs the crew's code in Docker |
-| `server/browser.ts` | The browser the Test Engineer uses |
+| `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/app.ts` | Local web server |
 | `web/src/` | The interface, with all the pixel art in `art/` |
@@ -61,5 +63,8 @@ npm test
 
 For live reloading of the interface, keep the factory running and open `npm run dev` beside it.
 
+To add a kind of project, add its crew to `server/crews.ts`, its rules to `server/briefs.ts`, and its
+characters and offices to `web/src/art/`.
+
 Role descriptions come from [agency-agents](https://github.com/msitarzewski/agency-agents) under the
-MIT licence in `server/roles/LICENSE`. Clawd is Anthropic's character.
+MIT licence in `server/roles/LICENSE`, except the Game Developer, which was written for this project. Clawd is Anthropic's character.

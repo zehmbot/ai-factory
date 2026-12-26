@@ -1,17 +1,11 @@
 import { useState } from 'react';
-import {
-  guestsOf,
-  hasUnread,
-  isMeeting,
-  stageOf,
-  type Project,
-  type Seat,
-} from '../../server/project.ts';
+import type { Seat } from '../../server/crews.ts';
+import { guestsOf, hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
 import { approve, sendMessage } from './api';
 import { drawMeeting, MEETING_HEIGHT } from './art/meeting';
 import { PixelCanvas } from './art/PixelCanvas';
 import { BuiltApp } from './BuiltApp';
-import { NAMES, SEAT_NAMES } from './crew';
+import { NAMES, SEAT_NAMES, THINGS } from './crew';
 import { PageHeader } from './PageHeader';
 import { Spec } from './Spec';
 import { useAction } from './useAction';
@@ -47,7 +41,7 @@ export function MeetingRoom({ project }: { project: Project }) {
       <div className="table">
         <section className="panel">
           <h2>
-            {approved ? 'The app' : 'Spec'}
+            {approved ? `The ${THINGS[project.kind]}` : 'Spec'}
             {!approved && version > 1 && `, version ${version}`}
           </h2>
           {approved ? <BuiltApp project={project} /> : <Spec project={project} />}
@@ -60,7 +54,7 @@ export function MeetingRoom({ project }: { project: Project }) {
 
 function Approve({ project }: { project: Project }) {
   const { busy, error, run } = useAction();
-  const appLabel = project.repo ? 'Approve and send to GitHub' : 'Approve the app';
+  const appLabel = project.repo ? 'Approve and send to GitHub' : `Approve the ${THINGS[project.kind]}`;
   return (
     <div>
       <button type="button" disabled={busy || hasUnread(project)} onClick={() => run(() => approve(project))}>

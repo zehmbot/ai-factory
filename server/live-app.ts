@@ -1,20 +1,27 @@
 import type { AppBrowser, Sight, Visit } from './browser.ts';
 
+type Setup = {
+  start: () => Promise<string>;
+  openBrowser: (address: string) => Promise<AppBrowser>;
+  /** Receives a picture good enough to represent the project. */
+  onCover: (picture: Buffer) => void;
+};
+
 /** The project's app in a browser. It starts when someone first looks, or after a change. */
 export class LiveApp {
-  readonly #start: () => Promise<string>;
-  readonly #openBrowser: (address: string) => Promise<AppBrowser>;
+  readonly #setup: Setup;
   #browser: AppBrowser | null = null;
 
-  constructor(start: () => Promise<string>, openBrowser: (address: string) => Promise<AppBrowser>) {
-    this.#start = start;
-    this.#openBrowser = openBrowser;
+  constructor(setup: Setup) {
+    this.#setup = setup;
   }
 
-  async visit({ restart, ...visit }: Visit & { restart?: boolean }): Promise<Sight> {
+  async visit({ restart, cover, ...visit }: Visit & { restart?: boolean; cover?: boolean }): Promise<Sight> {
     if (restart) await this.close();
-    this.#browser ??= await this.#openBrowser(await this.#start());
-    return this.#browser.visit(visit);
+    this.#browser ??= await this.#setup.openBrowser(await this.#setup.start());
+    const sight = await this.#browser.visit(visit);
+    if (cover) this.#setup.onCover(sight.pictures.at(-1)!);
+    return sight;
   }
 
   async close() {

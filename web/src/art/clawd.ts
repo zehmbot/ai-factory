@@ -1,5 +1,5 @@
-import type { Seat } from '../../../server/project.ts';
-import { BLUE, DARK_WOOD, GREY, INK, ORANGE, PALE, RED, SUN, WHITE, WOOD, type Rect } from './pixels';
+import type { Seat } from '../../../server/crews.ts';
+import { BLUE, DARK_WOOD, GREY, INK, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD, type Rect } from './pixels';
 
 type Outfit = (r: Rect, x: number, y: number, t: number, look: number) => void;
 
@@ -68,6 +68,34 @@ const OUTFITS: Record<Seat, Outfit> = {
     r(x, y - 1, 16, 1, DARK_WOOD);
     r(x + 4, y - 5, 8, 4, WOOD);
     r(x + 4, y - 2, 8, 1, INK);
+  },
+  gamedesign(r, x, y) {
+    r(x + 1, y - 1, 14, 1, PURPLE);
+    r(x + 4, y - 3, 8, 2, PURPLE);
+    r(x + 6, y - 5, 5, 2, PURPLE);
+    r(x + 8, y - 7, 2, 2, PURPLE);
+    r(x + 7, y - 3, 1, 1, SUN);
+    r(x + 9, y - 5, 1, 1, SUN);
+  },
+  level(r, x, y) {
+    r(x + 1, y - 1, 14, 1, SUN);
+    r(x + 3, y - 3, 10, 2, SUN);
+    r(x + 7, y - 4, 2, 1, SUN);
+    r(x + 7, y - 3, 2, 2, WHITE);
+  },
+  art(r, x, y) {
+    r(x + 6, y - 4, 4, 4, PURPLE);
+    r(x + 7, y - 5, 2, 1, PURPLE);
+    r(x + 3, y + 5, 1, 1, BLUE);
+    r(x + 10, y + 6, 2, 1, SUN);
+  },
+  gamedev(r, x, y) {
+    r(x + 2, y, 12, 1, RED);
+    r(x + 14, y, 2, 1, RED);
+    r(x + 15, y + 1, 1, 2, RED);
+    r(x + 5, y + 5, 6, 3, INK);
+    r(x + 6, y + 6, 1, 1, WHITE);
+    r(x + 9, y + 6, 1, 1, RED);
   },
   you(r, x, y) {
     r(x + 4, y - 1, 8, 1, SUN);

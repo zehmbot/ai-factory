@@ -25,7 +25,7 @@ const Repo = z.object({
     .regex(/^[\w-]+$/)
     .nullable(),
 });
-const Idea = Text.extend({ repo: Repo.optional() });
+const Idea = Text.extend({ kind: z.enum(['web', 'game']), repo: Repo.optional() });
 const Approval = z.object({ version: z.number() });
 
 class BadRequest extends Error {}
@@ -90,8 +90,8 @@ export function createApp(factory: Factory, key: string) {
   );
 
   app.post('/api/projects', async (c) => {
-    const { text, repo } = await read(c, Idea);
-    return c.json({ id: await factory.create(text, repo) });
+    const { kind, text, repo } = await read(c, Idea);
+    return c.json({ id: await factory.create(kind, text, repo) });
   });
   app.post('/api/projects/:id/messages', async (c) => {
     const { text } = await read(c, Text);

@@ -14,4 +14,5 @@ export const GREEN = '#58a06c';
 export const WOOD = '#9a6248';
 export const DARK_WOOD = '#6b4233';
 export const GREY = '#8f8c99';
+export const PURPLE = '#6a539c';
 export const FLOOR = '#4b3a44';

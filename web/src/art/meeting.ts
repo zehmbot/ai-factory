@@ -1,4 +1,4 @@
-import type { Seat } from '../../../server/project.ts';
+import type { Seat } from '../../../server/crews.ts';
 import { drawClawd } from './clawd';
 import { BLUE, DARK_WOOD, FLOOR, GREY, INK, NIGHT, ORANGE, PALE, SUN, WHITE, WOOD, type Rect } from './pixels';
 
