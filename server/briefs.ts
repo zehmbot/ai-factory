@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
+import { describeFiles, GIVEN } from './given-files.ts';
 import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
 import type { JobName, Project } from './project.ts';
 
@@ -41,7 +42,8 @@ const GAME_RULES = `Rules for games:
 - It always has a browser version, because that is how it gets tested. If the person asked for a
   Windows game, that is the real one: describe it as a Windows game.
 - It can be played with a keyboard. Browser games can also be played by touch.
-- The crew makes all art, sound and music itself, in code or as files. Nothing is copied from other
+- The crew makes all art, sound and music itself, in code or as files, unless the person gave some.
+  Nothing is copied from other
   games, and nothing loads from other websites.
 - It has a start screen, sound that can be muted, a pause, and a quick restart.
 - window.game.state() returns the facts a tester needs: the current screen, score, lives, and where
@@ -81,12 +83,13 @@ const STYLE_RULES = `The art style:
   colourful low-poly for 3D, or bold, simple cartoon shapes for 2D. Then fit it to the subject: a horror
   game is dark, a cooking game is warm.
 - The style the person asked for always wins over your own taste and over any default. Plan the look for it.
-- The crew makes all art in code or, for 3D games, in Blender. It has no image generator and can't use
-  photos or artwork from elsewhere. Judge honestly how well it can make the style:
+- The crew makes all art in code or, for 3D games, in Blender. It has no image generator, and
+  can only use artwork from elsewhere if the person gives it. Judge honestly how well it can make the style:
   strong: flat, minimal, geometric, neon, low-poly 3D, toy-like, cartoon, simple pixel art and retro.
   partly: hand-drawn, watercolour, comic, painted textures, detailed or smoothly animated pixel art.
   weak: realistic, photographic, anime characters, detailed illustrations.
-- If it isn't strong, say so in "say", and name the closest style the crew can make well. The person decides.
+- Files the person gave change this. If they cover most of what people will see, the fit is strong.
+- If it isn't strong, say so in "say", tell them they can add their own files in the chat, and name the closest style the crew can make well. The person decides.
   Until they do, plan the look for the style they asked for, as well as the crew can make it.`;
 const RECHECK =
   'If the task list already has fixes, check only those and what they could have broken.';
@@ -260,8 +263,12 @@ export function writePrompt(p: Project, task: string) {
     parts.push(`It runs in ${work.image}. Tasks:\n${bullets(progress)}`);
     if (work.image === GODOT_IMAGE) parts.push(GODOT_RULES);
   }
+  if (p.files.length > 0) parts.push(describeFiles(p.files));
   if (chat.length > 0) {
-    parts.push(`Conversation so far:\n${chat.map((m) => `${m.who}: ${m.text}`).join('\n')}`);
+    const lines = chat.map(({ who, text, files = [] }) =>
+      [`${who}: ${text}`, ...files.map((name) => `(${who} added ${GIVEN}/${name})`)].join(' '),
+    );
+    parts.push(`Conversation so far:\n${lines.join('\n')}`);
   }
   return [...parts, `Your task: ${task}`, HOUSE_RULES].join('\n\n');
 }

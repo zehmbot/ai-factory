@@ -6,6 +6,7 @@ working web app or browser game.
 1. **You describe an idea** and pick web app or game. For a game you also choose an art style, or leave it to the team. The right crew researches it, writes a spec, and discusses which stack fits.
 2. **You approve the spec and the stack** in the meeting room, or ask for changes. For a game, the
    team says honestly how well it can make the art style, and you can still change it.
+   You can also give the team files in the chat: pictures, .glb models, sounds and fonts.
 3. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
 4. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there
@@ -63,6 +64,7 @@ workers the Claude Agent SDK, and saved projects SQLite.
 | `server/workshop.ts` | Runs the crew's code in Docker |
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
 | `server/models.ts` | The recipes 3D models are made from, and the guide the Technical Artist follows |
+| `server/given-files.ts` | Checks and keeps the files you give the team |
 | `docker/godot/` | Godot and Blender in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |

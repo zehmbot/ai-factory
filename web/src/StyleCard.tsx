@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { hasUnread, stageOf, type Project, type Style } from '../../server/project.ts';
 import { sendMessage } from './api';
 import { ErrorText } from './ErrorText';
+import { chooseFiles } from './files';
 import { StylePicker } from './StylePicker';
 import { useAction } from './useAction';
 
@@ -50,6 +51,11 @@ export function StyleCard({ project, style }: { project: Project; style: Style }
             {!isStrong && closest && (
               <Button disabled={waiting} onClick={() => ask(`Let’s use the closest style instead: ${closest}`)}>
                 Use the closest style
+              </Button>
+            )}
+            {!isStrong && (
+              <Button variant="outline" onClick={chooseFiles}>
+                Give the team files
               </Button>
             )}
             <Button

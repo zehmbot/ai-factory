@@ -124,6 +124,9 @@ export function accountFor({ url, account }: RepoChoice, accounts: string[]) {
   return account ?? accounts.find((name) => name.toLowerCase() === owner) ?? accounts[0] ?? null;
 }
 
+/** A file the user gave the team. */
+export type GivenFile = { name: string; kind: 'picture' | 'model' | 'sound' | 'font' };
+
 export type Project = {
   id: string;
   kind: Kind;
@@ -143,7 +146,9 @@ export type Project = {
   build: Build | null;
   shipped: boolean;
   repo: (RepoChoice & { pushed: boolean }) | null;
-  chat: { who: Seat; text: string }[];
+  files: GivenFile[];
+  /** `files` are the names of files that came with the message. */
+  chat: { who: Seat; text: string; files?: string[] }[];
   /** How many chat messages the team has already read. */
   answered: number;
   workers: Record<RoleId, Worker>;

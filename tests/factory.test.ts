@@ -184,6 +184,31 @@ test('the team says how well it can do your art style, and you can take the clos
   expect(spec).toContain('- Art style: Bold cartoon');
 });
 
+test('the team sees your files in the meeting, and builds with them', async () => {
+  const id = await factory.create('web', 'A cat shop');
+  await reach('meeting');
+  expect(jobs.map(({ prompt }) => prompt).join()).not.toContain('Files the person gave');
+  const seen: (string | undefined)[] = [];
+  outside.runWorker = (job) => {
+    if (job.role === 'pm' || job.role === 'back') seen.push(job.kit?.folder);
+    return fakeWorker(job);
+  };
+  const name = await factory.addFile(id, 'Cat.png', Buffer.from('\x89PNG', 'latin1'));
+  factory.send(id, 'This is our cat', [name, 'unknown.png']);
+  await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
+  expect(jobs.at(-1)!.prompt).toContain('- cat.png (picture)');
+  expect(jobs.at(-1)!.prompt).toContain('you: This is our cat (you added given/cat.png)');
+  await factory.approve(id, 2);
+  await reach('demo');
+  const { folder } = project();
+  expect(existsSync(join(folder!, 'given', 'cat.png'))).toBe(true);
+  expect(seen).toEqual([join(home, '.files', id), folder, folder]);
+  expect(factory.givenFile(id, 'cat.png')).toBe(join(folder!, 'given', 'cat.png'));
+  // Later files go straight to the project.
+  await factory.addFile(id, 'cat.png', Buffer.from('\x89PNG', 'latin1'));
+  expect(existsSync(join(folder!, 'given', 'cat-2.png'))).toBe(true);
+});
+
 test('web apps have no art style to choose', async () => {
   await factory.create('web', 'An idea');
   await reach('meeting');

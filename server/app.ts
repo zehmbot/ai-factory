@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { chooseFolder } from './choose-folder.ts';
+import { BIGGEST_FILE, pictureType } from './given-files.ts';
 import { NoSuchProject, NotNow, type Factory } from './factory.ts';
 import { showInFolder, startGame } from './open-on-pc.ts';
 import { SettingsInput } from './settings.ts';
@@ -21,6 +23,9 @@ const HEARTBEAT_MS = 15_000;
 const WEB = join(import.meta.dirname, '..', 'web', 'dist');
 
 const Text = z.object({ text: z.string().trim().min(1).max(5000) });
+const Message = z
+  .object({ text: z.string().trim().max(5000), files: z.array(z.string()).max(20).default([]) })
+  .refine(({ text, files }) => text || files.length > 0);
 const Repo = z.object({
   url: z.string().trim(),
   account: z
@@ -34,6 +39,8 @@ const Idea = Text.extend({
   repo: Repo.optional(),
 });
 const Approval = z.object({ version: z.number() });
+
+const tooBig = (c: Context) => c.json({ message: 'That file is too big. A file can be up to 50 MB.' }, 413);
 
 class BadRequest extends Error {}
 
@@ -109,9 +116,21 @@ export function createApp(factory: Factory, key: string) {
     return c.json({ id: await factory.create(kind, text, { repo, style }) });
   });
   app.post('/api/projects/:id/messages', async (c) => {
-    const { text } = await read(c, Text);
-    factory.send(c.req.param('id'), text);
+    const { text, files } = await read(c, Message);
+    factory.send(c.req.param('id'), text, files);
     return c.body(null, 204);
+  });
+  app.post('/api/projects/:id/files', bodyLimit({ maxSize: BIGGEST_FILE, onError: tooBig }), async (c) => {
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    return c.json({ name: await factory.addFile(c.req.param('id'), c.req.query('name') ?? '', bytes) });
+  });
+  app.get('/api/projects/:id/files/:name', async (c) => {
+    const name = c.req.param('name');
+    const type = pictureType(name);
+    const file = type && factory.givenFile(c.req.param('id'), name);
+    const picture = file && (await readFile(file).catch(() => null));
+    if (!picture) return c.notFound();
+    return c.body(picture, 200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
   });
   app.post('/api/projects/:id/approve', async (c) => {
     const { version } = await read(c, Approval);

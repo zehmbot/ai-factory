@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 
 /** Godot with Blender. Change the tag whenever docker/godot changes, so everyone gets the new one. */
-export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3';
+export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-2';
 export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
 
 export const WINDOWS_BUILDS = join('build', 'windows');
@@ -29,7 +29,8 @@ export const GODOT_RULES = `How Godot games work here:
   preload("res://models/fox.glb").instantiate(). Its front faces +Z, so turn it with
   look_at(target, Vector3.UP, true). Its fixed parts are a mesh named "body", and each moving piece is a
   node with its own name and pivot. Animate those pieces in code: walking, breathing, waving, squashing.
-  Leave models/ to the artist.
+  Leave models/ to the artist. A .glb the person gave loads the same way, with its own names and
+  animations.
 - For a retro or pixel look in 3D, draw the game in a small SubViewport and enlarge it without smoothing.
 - Make it look finished, in the approved style. Unless that style asks for something else: a sky and fog that set a mood, a warm key light with shadows, a few colours
   that belong together, materials with some variety, and small movements everywhere. Bare grey

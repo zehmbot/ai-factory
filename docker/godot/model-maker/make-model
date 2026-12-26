@@ -1,8 +1,11 @@
 #!/bin/sh
-# Builds models/<name>.json with Blender and prints a report. The recipe has been checked by the factory.
+# Prints a report, using Blender. The factory has checked the names and recipes.
+#   make-model <name>              builds models/<name>.json
+#   make-model look <file.glb>     shows given/<file.glb>
 set -e
+mkdir -p /app/models
 cd /app/models
 rm -f /tmp/model-report.json
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python /opt/model-maker/build.py -- "$1" >/tmp/blender.log 2>&1 || { tail -n 15 /tmp/blender.log; exit 1; }
+  --python /opt/model-maker/build.py -- "$@" >/tmp/blender.log 2>&1 || { tail -n 15 /tmp/blender.log; exit 1; }
 cat /tmp/model-report.json

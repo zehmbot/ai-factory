@@ -495,29 +495,50 @@ def take_pictures(low, high, picture, sheet):
     tile(paths, sheet, VIEW)
 
 
-def main():
-    name = sys.argv[sys.argv.index("--") + 1]
+def make(name):
     with open(f"{name}.json", encoding="utf-8") as file:
         recipe = json.load(file)
     recipe.setdefault("budget", 8000)
     recipe.setdefault("materials", {})
-    bpy.ops.wm.read_factory_settings(use_empty=True)
     parts, pieces = build(recipe)
     low, high = bounds(pieces)
     triangles = sum(len(p.vertices) - 2 for obj in pieces for p in obj.data.polygons)
     for obj in bpy.context.scene.objects:
         obj.select_set(obj in pieces)
     bpy.ops.export_scene.gltf(filepath=f"{name}.glb", export_format="GLB", use_selection=True, export_animations=False)
-    os.makedirs("pictures", exist_ok=True)
-    # Godot skips folders with this file, so the pictures stay out of the game.
-    open("pictures/.gdignore", "w").close()
     take_pictures(low, high, f"pictures/{name}.jpg", f"pictures/{name}-views.jpg")
-    report = {
+    return {
         "size": [round(v, 2) for v in high - low],
         "triangles": triangles,
         "pieces": [obj.name for obj in pieces if obj.name != BODY],
         "problems": find_problems(recipe, parts, low, high, triangles),
     }
+
+
+def look(file):
+    """Shows a model somebody else made."""
+    bpy.ops.import_scene.gltf(filepath=f"../given/{file}")
+    bpy.context.view_layer.update()
+    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons]
+    low, high = bounds(meshes)
+    name = f"given-{file.removesuffix('.glb')}"
+    take_pictures(low, high, f"pictures/{name}.jpg", f"pictures/{name}-views.jpg")
+    return {
+        "size": [round(v, 2) for v in high - low],
+        "triangles": sum(len(p.vertices) - 2 for obj in meshes for p in obj.data.polygons),
+        "pieces": [obj.name for obj in meshes][:40],
+        "animations": [action.name for action in bpy.data.actions][:40],
+        "problems": [],
+    }
+
+
+def main():
+    words = sys.argv[sys.argv.index("--") + 1 :]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    os.makedirs("pictures", exist_ok=True)
+    # Godot skips folders with this file, so the pictures stay out of the game.
+    open("pictures/.gdignore", "w").close()
+    report = look(words[1]) if words[0] == "look" else make(words[0])
     with open("/tmp/model-report.json", "w", encoding="utf-8") as file:
         json.dump(report, file)
 

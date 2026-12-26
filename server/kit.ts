@@ -22,17 +22,20 @@ export type Kit = {
   app?: LiveApp;
   /** Builds the 3D model with this name from its recipe. */
   model?: (name: string) => Promise<Made>;
+  /** Shows a 3D model the user gave. */
+  look?: (name: string) => Promise<Made>;
 };
 
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 const EDIT_TOOLS = ['Write', 'Edit'];
 
-export function toolsFor({ folder, canEdit, run, app, model }: Kit): Partial<Options> {
+export function toolsFor({ folder, canEdit, run, app, model, look }: Kit): Partial<Options> {
   const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
   const custom = [
     ...(run ? [runTool(run)] : []),
     ...(app ? [tryAppTool(app)] : []),
     ...(model ? [makeModelTool(model)] : []),
+    ...(look ? [lookTool(look)] : []),
   ];
   return {
     cwd: folder,
@@ -121,11 +124,20 @@ const makeModelTool = (make: NonNullable<Kit['model']>) =>
     'Builds models/<name>.glb from the recipe in models/<name>.json with Blender. Returns its size, ' +
       'any problems, and pictures from four sides.',
     { name: z.string().describe('Such as fox') },
-    async ({ name }) => {
-      const { text, sheet } = await make(name);
-      return { content: [{ type: 'text', text }, ...(sheet ? [asImage(sheet)] : [])] };
-    },
+    async ({ name }) => showMade(await make(name)),
   );
+
+const lookTool = (look: NonNullable<Kit['look']>) =>
+  tool(
+    'look_at_model',
+    'Shows a .glb the person gave, from four sides, with its size, pieces and animations.',
+    { name: z.string().describe('Its file name in given/, such as car.glb') },
+    async ({ name }) => showMade(await look(name)),
+  );
+
+const showMade = ({ text, sheet }: Made) => ({
+  content: [{ type: 'text' as const, text }, ...(sheet ? [asImage(sheet)] : [])],
+});
 
 const asImage = (picture: Buffer) => ({
   type: 'image' as const,

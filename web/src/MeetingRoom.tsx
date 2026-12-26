@@ -1,4 +1,4 @@
-import { ArrowUp, Check } from 'lucide-react';
+import { ArrowUp, Check, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,8 @@ import { approve, sendMessage } from './api';
 import { appParts, isReady } from './app-parts';
 import { NAMES, THINGS } from './crew';
 import { ErrorText } from './ErrorText';
+import { SentFiles, WaitingFiles } from './FileChips';
+import { FILE_INPUT, FILE_TYPES, chooseFiles, useAttachments, useFileDrop } from './files';
 import { MeetingTable } from './floor/MeetingTable';
 import { Parts } from './Parts';
 import { ProjectPage } from './ProjectPage';
@@ -72,7 +74,10 @@ function followNewest(list: HTMLDivElement) {
   const messages = new MutationObserver(scrollToEnd);
   size.observe(list);
   messages.observe(list, { childList: true });
+  // Pictures in messages take up room only once they have loaded.
+  list.addEventListener('load', scrollToEnd, { capture: true });
   return () => {
+    list.removeEventListener('load', scrollToEnd, { capture: true });
     size.disconnect();
     messages.disconnect();
   };
@@ -84,11 +89,15 @@ function Discussion({ project }: { project: Project }) {
   const canAnswer = isMeeting(project) || stageOf(project) === 'done';
   const [text, setText] = useState('');
   const { busy, error, run } = useAction();
+  const { attachments, add, remove, clear, upload } = useAttachments();
+  const dragging = useFileDrop(add);
+  const isEmpty = !text.trim() && attachments.length === 0;
 
   const send = () =>
     run(async () => {
-      await sendMessage(project.id, text);
+      await sendMessage(project.id, text, await upload(project.id));
       setText('');
+      clear();
     });
 
   return (
@@ -104,18 +113,21 @@ function Discussion({ project }: { project: Project }) {
         >
           {/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */}
           {chat.length === 0 && <p className="text-muted-foreground">Nobody has spoken yet.</p>}
-          {chat.map(({ who, text: said }, i) => (
+          {chat.map(({ who, text: said, files }, i) => (
             // oxlint-disable-next-line react/no-array-index-key -- the chat only grows at the end
             <div key={i} className={cn('flex max-w-[90%] flex-col gap-1', who === 'you' && 'items-end self-end')}>
               <span className="text-xs text-muted-foreground">{who === 'you' ? 'You' : NAMES[who]}</span>
-              <p
-                className={cn(
-                  'bg-muted px-3 py-2 leading-relaxed wrap-anywhere whitespace-pre-line',
-                  who === 'you' && 'bg-primary text-primary-foreground',
-                )}
-              >
-                {said}
-              </p>
+              {files && <SentFiles projectId={project.id} names={files} />}
+              {said && (
+                <p
+                  className={cn(
+                    'bg-muted px-3 py-2 leading-relaxed wrap-anywhere whitespace-pre-line',
+                    who === 'you' && 'bg-primary text-primary-foreground',
+                  )}
+                >
+                  {said}
+                </p>
+              )}
             </div>
           ))}
           {unread && (
@@ -125,7 +137,16 @@ function Discussion({ project }: { project: Project }) {
           )}
         </div>
       </CardContent>
-      <CardFooter className="flex-col items-stretch gap-2 p-3">
+      <CardFooter className={cn('flex-col items-stretch gap-2 p-3', dragging && 'bg-primary/10 ring-2 ring-primary ring-inset')}>
+        {dragging && <p className="text-sm font-medium">Drop your files to give them to the team.</p>}
+        {attachments.length > 0 && (
+          <>
+            <WaitingFiles files={attachments} onRemove={remove} />
+            <p className="text-xs text-muted-foreground">
+              By sending files, you confirm that you’re allowed to use them. Tell the team what they’re for.
+            </p>
+          </>
+        )}
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -133,6 +154,21 @@ function Discussion({ project }: { project: Project }) {
             void send();
           }}
         >
+          <input
+            id={FILE_INPUT}
+            type="file"
+            multiple
+            hidden
+            accept={FILE_TYPES}
+            onChange={(e) => {
+              add(e.target.files!);
+              // Lets the user choose the same file again.
+              e.target.value = '';
+            }}
+          />
+          <Button variant="outline" size="icon" aria-label="Add files" title="Add files" onClick={chooseFiles}>
+            <Paperclip />
+          </Button>
           <Input
             aria-label="Message to the team"
             placeholder={canAnswer ? 'Ask a question or request a change' : 'Leave the team a note'}
@@ -140,8 +176,9 @@ function Discussion({ project }: { project: Project }) {
             value={text}
             maxLength={5000}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => add(e.clipboardData.files)}
           />
-          <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={busy || !text.trim()}>
+          <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={busy || isEmpty}>
             <ArrowUp />
           </Button>
         </form>

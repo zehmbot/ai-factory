@@ -17,10 +17,11 @@ export function useFactory() {
 }
 
 async function ask(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: object) {
+  const isFile = body instanceof File;
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body && { 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
+    headers: body && { 'Content-Type': isFile ? 'application/octet-stream' : 'application/json' },
+    body: isFile ? body : body && JSON.stringify(body),
   }).catch(() => {
     throw new Error('The factory is closed. Start it again, then retry.');
   });
@@ -31,7 +32,12 @@ async function ask(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: objec
 
 export const createProject = async (kind: Kind, text: string, style: string, repo?: RepoChoice) =>
   ((await (await ask('POST', '/projects', { kind, text, style, repo })).json()) as { id: string }).id;
-export const sendMessage = (id: string, text: string) => ask('POST', `/projects/${id}/messages`, { text });
+export const sendMessage = (id: string, text: string, files: string[] = []) =>
+  ask('POST', `/projects/${id}/messages`, { text, files });
+/** Returns the name the file got in the project. */
+export const addFile = async (id: string, file: File) =>
+  ((await (await ask('POST', `/projects/${id}/files?name=${encodeURIComponent(file.name)}`, file)).json()) as { name: string }).name;
+export const givenLink = (id: string, name: string) => `/api/projects/${id}/files/${name}`;
 export const approve = (p: Project) => ask('POST', `/projects/${p.id}/approve`, { version: p.version });
 export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/projects/${id}/repo`, repo);
 export const githubAccounts = async () =>

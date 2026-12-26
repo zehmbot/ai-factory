@@ -10,8 +10,9 @@ import { openAppBrowser } from './browser.ts';
 import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
+import { GIVEN, keepFile, moveFiles } from './given-files.ts';
 import { GODOT_IMAGE, WINDOWS_BUILDS } from './godot.ts';
-import { makeModel, MODEL_GUIDE, modelFile, pictureOf } from './models.ts';
+import { lookAtModel, makeModel, MODEL_GUIDE, modelFile, pictureOf } from './models.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
@@ -138,9 +139,26 @@ export class Factory {
     return p.id;
   }
 
-  send(id: string, text: string) {
+  /** Keeps a file for the team. They hear about it in the next message. */
+  async addFile(id: string, name: string, bytes: Buffer) {
     const p = this.#find(id);
-    p.chat.push({ who: 'you', text });
+    const file = await keepFile(this.#filesHome(p), name, bytes, p.files);
+    p.files.push(file);
+    this.#save(p);
+    return file.name;
+  }
+
+  givenFile(id: string, name: string) {
+    const p = this.#find(id);
+    const home = this.#filesHome(p);
+    const file = join(home, GIVEN, name);
+    return p.files.some((given) => given.name === name) && isInside(home, file) ? file : null;
+  }
+
+  send(id: string, text: string, files: string[] = []) {
+    const p = this.#find(id);
+    const known = files.filter((name) => p.files.some((file) => file.name === name));
+    p.chat.push({ who: 'you', text, ...(known.length > 0 && { files: known }) });
     this.#save(p);
     if (!p.problem) this.#wake(p);
   }
@@ -230,6 +248,7 @@ export class Factory {
     await run?.done;
     await this.#outside.workshop.remove(id);
     await rm(join(this.#data, '.pictures', `${id}.jpg`), { force: true });
+    await rm(this.#waitingFiles(id), { recursive: true, force: true });
     this.#db.prepare('delete from project where id = ?').run(id);
     this.#announce();
   }
@@ -296,7 +315,7 @@ export class Factory {
   };
 
   readonly #writeSpec: Step = async (p, signal) => {
-    const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', BRIEFS[p.kind].spec, signal);
+    const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', BRIEFS[p.kind].spec, signal, this.#filesKit(p));
     p.proposal = { ...spec, play: [], screens: [], look: [], style: null, stack: [], build: [] };
     p.version = 1;
     this.#finish(p, 'pm', say, 'Finished the spec');
@@ -327,14 +346,15 @@ export class Factory {
   readonly #sketchDesign: Step = async (p, signal) => {
     const { designer } = CREWS[p.kind];
     const { design } = BRIEFS[p.kind];
-    const { say, ...decisions } = await this.#work(p, designer, 'Sketching the design', design, signal);
+    const kit = this.#filesKit(p);
+    const { say, ...decisions } = await this.#work(p, designer, 'Sketching the design', design, signal, kit);
     Object.assign(p.proposal!, decisions);
     this.#finish(p, designer, say, 'Finished the design');
   };
 
   readonly #reply: Step = async (p, signal) => {
     const read = p.chat.length;
-    const answer = await this.#work(p, 'pm', 'Answering you', BRIEFS[p.kind].reply, signal);
+    const answer = await this.#work(p, 'pm', 'Answering you', BRIEFS[p.kind].reply, signal, this.#filesKit(p));
     const proposal: Proposal = Object.assign({ ...p.proposal! }, answer.proposal);
     if (!isDeepStrictEqual(proposal, p.proposal)) {
       p.proposal = proposal;
@@ -369,6 +389,8 @@ export class Factory {
       const kit: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
       const makesModels = task.owner === 'art' && p.build!.image === GODOT_IMAGE;
       if (makesModels) kit.model = (name) => this.#makeModel(p, name, kit.run!);
+      const given = p.files.filter(({ kind }) => kind === 'model').map(({ name }) => name);
+      if (makesModels && given.length > 0) kit.look = (name) => lookAtModel(p.folder!, given, name, kit.run!);
       const brief = forTask(p.kind, task, makesModels ? MODEL_GUIDE : '');
       const answer = await this.#work(p, task.owner, doing, brief, signal, kit);
       p.build!.models = p.build!.models?.filter(({ name }) => existsSync(join(p.folder!, modelFile(name))));
@@ -461,6 +483,14 @@ export class Factory {
     this.#finish(p, who, say, issues.length > 0 ? 'Found something to fix' : 'Found nothing to fix');
   }
 
+  readonly #waitingFiles = (id: string) => join(this.#data, '.files', id);
+
+  readonly #filesHome = ({ id, folder }: Project) => folder ?? this.#waitingFiles(id);
+
+  /** Lets people who only talk see the files the user gave. */
+  readonly #filesKit = (p: Project): Kit | undefined =>
+    p.files.length > 0 ? { folder: this.#filesHome(p) } : undefined;
+
   readonly #readingKit = (p: Project): Kit => ({ folder: p.folder! });
 
   readonly #usingKit = (p: Project, app: LiveApp, signal: AbortSignal): Kit => ({
@@ -486,6 +516,7 @@ export class Factory {
   async #saveSpec(p: Project) {
     p.folder ??= this.#newFolder(await prepareWorkspace(this.#settings.workspace), p.name);
     mkdirSync(p.folder, { recursive: true });
+    await moveFiles(this.#waitingFiles(p.id), p.folder);
     writeFileSync(join(p.folder, 'SPEC.md'), specFile(p));
     await this.#outside.history.begin(p.folder);
     await this.#outside.history.save(p.folder, 'docs: add the approved spec');

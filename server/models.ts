@@ -93,6 +93,7 @@ const Report = z.object({
   size: point,
   triangles: z.number(),
   pieces: z.array(z.string()),
+  animations: z.array(z.string()).optional(),
   problems: z.array(z.string()),
 });
 
@@ -101,6 +102,8 @@ type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
 
 export const pictureOf = (name: string) => join(MODELS, 'pictures', `${name}.jpg`);
 export const modelFile = (name: string) => join(MODELS, `${name}.glb`);
+
+const VIEWS = 'The picture shows the front, the right side, and two corners. The grey person is 1.8 m tall.';
 
 const failed = (text: string): Made => ({ text, sheet: null, model: null });
 
@@ -118,13 +121,29 @@ export async function makeModel(folder: string, name: string, run: Run): Promise
     `Built ${modelFile(name)}: ${width} × ${height} × ${depth} m, ${triangles} triangles.`,
     ...(pieces.length > 0 ? [`Moving pieces: ${pieces.join(', ')}.`] : []),
     ...(problems.length > 0 ? ['Fix these problems:', ...problems] : []),
-    'The picture shows the front, the right side, and two corners. The grey person is 1.8 m tall.',
+    VIEWS,
   ];
   return {
     text: report.join('\n'),
     sheet: await readInside(folder, join(MODELS, 'pictures', `${name}-views.jpg`)),
     model: { name, description: recipe.description, pictureAt: Date.now() },
   };
+}
+
+/** Shows a .glb the user gave. Only the names in `given` reach the command. */
+export async function lookAtModel(folder: string, given: string[], name: string, run: Run): Promise<Made> {
+  if (!given.includes(name)) return failed(`Choose one of: ${given.join(', ')}.`);
+  const { ok, output } = await run(`make-model look ${name}`);
+  if (!ok) return failed(`Blender couldn’t open it.\n${output}`);
+  const { size: [width, height, depth], triangles, pieces, animations = [] } = Report.parse(JSON.parse(output));
+  const text = [
+    `${name}: ${width} × ${height} × ${depth} m, ${triangles} triangles.`,
+    `Pieces: ${pieces.join(', ')}.`,
+    `Animations: ${animations.join(', ') || 'none'}.`,
+    VIEWS,
+  ];
+  const sheet = join(MODELS, 'pictures', `given-${name.replace('.glb', '')}-views.jpg`);
+  return { text: text.join('\n'), sheet: await readInside(folder, sheet), model: null };
 }
 
 /** The recipe, or what is wrong with it in words the worker can act on. */

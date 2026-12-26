@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { EXAMPLE, makeModel, readRecipe } from '../server/models.ts';
+import { EXAMPLE, lookAtModel, makeModel, readRecipe } from '../server/models.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'models-'));
 mkdirSync(join(folder, 'models', 'pictures'), { recursive: true });
@@ -45,4 +45,13 @@ test('a bad name or recipe never reaches Blender', async () => {
     expect((await makeModel(folder, name, blender)).model, name).toBeNull();
   }
   expect(blender).not.toHaveBeenCalled();
+});
+
+test('the artist can look at a model you gave, and at nothing else', async () => {
+  blender.mockClear();
+  const seen = await lookAtModel(folder, ['car.glb'], 'car.glb', blender);
+  expect(blender).toHaveBeenCalledWith('make-model look car.glb');
+  expect(seen.text).toContain('Pieces: tail.');
+  expect((await lookAtModel(folder, ['car.glb'], 'car.glb; reboot', blender)).text).toBe('Choose one of: car.glb.');
+  expect(blender).toHaveBeenCalledTimes(1);
 });

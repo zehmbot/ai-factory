@@ -32,6 +32,7 @@ export const newProject = (kind: Kind, idea: string, style: string | null = null
   build: null,
   shipped: false,
   repo: null,
+  files: [],
   chat: [],
   answered: 0,
   workers: newWorkers(),
