@@ -1,4 +1,4 @@
-import { Building2, RotateCw, Trash2, Users } from 'lucide-react';
+import { Building2, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   AlertDialog,
@@ -13,11 +13,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { stageOf, type Project } from '../../server/project.ts';
-import { deleteProject, retry } from './api';
-import { clock, headline, needsYou, THINGS } from './crew';
+import { deleteProject } from './api';
+import { headline, needsYou, THINGS } from './crew';
 import { ErrorText } from './ErrorText';
 import { Page } from './Page';
 import { meetingOf, NEW_PROJECT, officeOf, useRoute } from './route';
+import { StoppedNotice } from './Stopped';
 import { useAction } from './useAction';
 
 type Props = { project: Project; action?: ReactNode; className?: string; children: ReactNode };
@@ -37,7 +38,7 @@ export function ProjectPage({ project, action, className, children }: Props) {
       title={project.name}
       description={problem ? 'Work is paused.' : status}
       className={className}
-      notice={problem && <Paused id={project.id} {...problem} />}
+      notice={<StoppedNotice project={project} />}
       actions={
         <>
           <Rooms project={project} inMeeting={inMeeting} />
@@ -113,21 +114,5 @@ function DeleteProject({ project }: { project: Project }) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-function Paused({ id, message, retryAt }: { id: string } & NonNullable<Project['problem']>) {
-  const { busy, error, run } = useAction();
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 border-b bg-primary/8 px-4 py-2.5 text-sm">
-      <p className="flex-1 basis-64">
-        {message} {retryAt && `Work continues by itself ${clock(retryAt)}.`}
-      </p>
-      <ErrorText>{error}</ErrorText>
-      <Button size="sm" disabled={busy} onClick={() => run(() => retry(id))}>
-        <RotateCw />
-        Try again
-      </Button>
-    </div>
   );
 }

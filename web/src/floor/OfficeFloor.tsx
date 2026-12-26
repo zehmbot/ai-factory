@@ -1,10 +1,11 @@
-import { Users } from 'lucide-react';
+import { OctagonX, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { CREWS, type RoleId } from '../../../server/crews.ts';
 import { guestsOf, isMeeting, type Project } from '../../../server/project.ts';
-import { lookAt, NAMES, needsYou, SEAT_NAMES, type Mood } from '../crew';
+import { lookAt, NAMES, needsYou, SEAT_NAMES, WHY_STOPPED, type Mood } from '../crew';
 import { meetingOf } from '../route';
+import { GoesOn } from '../Stopped';
 import { isDark } from '../theme';
 import { TimeLeft } from '../TimeLeft';
 import { badge } from './badge';
@@ -101,7 +102,7 @@ export function OfficeFloor({ project, selected, onSelect }: Props) {
 type CornerProps = { project: Project; id: RoleId; pixel: number; isSelected: boolean; onSelect: () => void };
 
 function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
-  const { mood, doing, pace } = lookAt(project, id);
+  const { mood, doing, pace, stop } = lookAt(project, id);
   const { x, z } = cornerOf(project.kind, id);
   const speaks = mood === 'working' || mood === 'stuck';
   return (
@@ -111,10 +112,21 @@ function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
           className={cn(
             'pointer-events-none absolute z-2 w-max max-w-56 -translate-x-1/2 -translate-y-full border-2 border-foreground bg-background px-2.5 py-1.5 text-xs leading-snug font-medium',
             'after:absolute after:top-full after:left-1/2 after:size-1.5 after:-translate-x-1/2 after:bg-foreground',
-            mood === 'stuck' && 'border-primary after:bg-primary',
+            mood === 'stuck' && 'border-destructive after:bg-destructive',
           )}
           style={at(x + 20, 26, z + 14, pixel)}>
-          <span className="line-clamp-2 wrap-anywhere">{doing}</span>
+          {stop && (
+            <span className="flex items-center gap-1.5 font-semibold text-destructive">
+              <OctagonX className="size-3.5 shrink-0" />
+              Stopped
+            </span>
+          )}
+          <span className="line-clamp-2 wrap-anywhere">{stop ? WHY_STOPPED[stop.reason] : doing}</span>
+          {stop && (
+            <span className="block font-normal text-muted-foreground">
+              <GoesOn stop={stop} />
+            </span>
+          )}
           {pace && (
             <span className="block font-normal text-muted-foreground">
               <TimeLeft pace={pace} />
@@ -134,7 +146,8 @@ function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
         className={cn(
           badge(mood),
           'peer-hover:bg-primary peer-hover:ring-3 peer-hover:ring-primary/40 peer-focus-visible:bg-primary peer-focus-visible:ring-3 peer-focus-visible:ring-primary/40',
-          isSelected && 'bg-primary ring-3 ring-primary/40',
+          isSelected && 'ring-3 ring-primary/40',
+          isSelected && mood !== 'stuck' && 'bg-primary',
         )}
         aria-hidden="true" style={at(x + CORNER / 2, 0, z + CORNER, pixel)}>
         {SEAT_NAMES[id]}

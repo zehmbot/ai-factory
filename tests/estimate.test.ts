@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Pace } from '../server/project.ts';
-import { duration, secondsLeft, timeLeft, usualTime } from '../web/src/estimate.ts';
+import { duration, secondsLeft, timeLeft, usualTime, waitUntil } from '../web/src/estimate.ts';
 
 const pace = (...before: number[]): Pace => ({ name: 'build', effort: 'medium', started: 0, before, isGuess: false });
 const after = (seconds: number) => seconds * 1000;
@@ -23,4 +23,13 @@ test('the time left reads like something a person would say', () => {
   expect(usualTime(pace(37, 75, 216))).toBe('37 sec to 4 min');
   expect(usualTime(pace(118, 121))).toBe('about 2 min');
   expect(duration(0)).toBe('1 sec');
+});
+
+test('the wait for a new session is easy to read', () => {
+  const HOUR = 3600;
+  expect(waitUntil(30, 0)).toBe('in less than a minute');
+  expect(waitUntil(20 * 60, 0)).toBe('in 20 min');
+  expect(waitUntil(1.97 * HOUR, 0)).toBe('in 1 hr 58 min');
+  expect(waitUntil(30 * HOUR, 0)).toBe('in 30 hr 0 min');
+  expect(waitUntil(72 * HOUR, 0)).toBe('in 3 days');
 });

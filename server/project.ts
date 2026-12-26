@@ -73,12 +73,29 @@ export type Pace = {
   isGuess: boolean;
 };
 
+export type StopReason =
+  /** Limits of the Claude plan. */
+  | 'session'
+  | 'week'
+  | 'plan'
+  /** More than Claude can keep in mind during one job. */
+  | 'memory'
+  | 'time'
+  | 'account'
+  | 'service'
+  | 'other';
+
+/** Why work stopped. With `retryAt`, in seconds, it goes on by itself. */
+export type Stop = { reason: StopReason; message: string; retryAt: number | null };
+
 export type Worker = {
   status: 'idle' | 'working' | 'done' | 'stuck';
   doing: string;
   log: string[];
   /** Only while they are on a job. */
   pace?: Pace;
+  /** Only while they are stuck. */
+  stop?: Stop;
 };
 
 /** `account` is a GitHub account signed in on this PC, or null for the one `accountFor` picks. */
@@ -111,7 +128,8 @@ export type Project = {
   /** How many chat messages the team has already read. */
   answered: number;
   workers: Record<RoleId, Worker>;
-  problem: { message: string; retryAt: number | null } | null;
+  /** Set when nothing can go on. `who` is the worker it stopped, if it was one. */
+  problem: (Stop & { who: RoleId | null }) | null;
 };
 
 /** How much of the Claude plan is left, from 0 to 1, in its fullest limit window. */

@@ -1,17 +1,8 @@
-import { useEffect, useState } from 'react';
 import type { Pace } from '../../server/project.ts';
 import { duration, timeLeft, usualTime } from './estimate';
+import { useNow } from './useNow';
 
 const SECOND = 1000;
-
-function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), SECOND);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 export const TimeLeft = ({ pace }: { pace: Pace }) => <>{timeLeft(pace, useNow())}</>;
 

@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Project } from '../../server/project.ts';
 import { useFactory } from './api';
 import { AppSidebar } from './AppSidebar';
-import { needsYou } from './crew';
+import { waitsForYou } from './crew';
 import { MeetingRoom } from './MeetingRoom';
 import { NewProject } from './NewProject';
 import { Office } from './Office';
@@ -13,7 +13,7 @@ import { Page } from './Page';
 import { SETTINGS, useRoute } from './route';
 import { SettingsPage } from './SettingsPage';
 
-const pickForMe = (projects: Project[]) => projects.find(needsYou) ?? projects[0];
+const pickForMe = (projects: Project[]) => projects.find(waitsForYou) ?? projects[0];
 /** The sidebar component remembers in this cookie whether it was folded. */
 const wasFolded = document.cookie.includes('sidebar_state=false');
 
@@ -22,7 +22,7 @@ export function App() {
   const route = useRoute();
   const projects = snapshot?.projects ?? [];
   const project = route.id ? projects.find((p) => p.id === route.id) : pickForMe(projects);
-  const waiting = projects.filter(needsYou).length;
+  const waiting = projects.filter(waitsForYou).length;
   const inSettings = `#${route.id}` === SETTINGS;
 
   useEffect(() => {

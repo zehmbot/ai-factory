@@ -1,5 +1,5 @@
 import { CREWS, type Kind, type RoleId, type Seat } from '../../server/crews.ts';
-import { guestsOf, hasUnread, isMeeting, stageOf, type Pace, type Project } from '../../server/project.ts';
+import { guestsOf, hasUnread, isMeeting, stageOf, type Pace, type Project, type Stop, type StopReason } from '../../server/project.ts';
 
 export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
@@ -36,21 +36,47 @@ export const SEAT_NAMES: Record<Seat, string> = {
 /** What the crew is making, in the words of the interface. */
 export const THINGS: Record<Kind, string> = { web: 'app', game: 'game' };
 
+export const WHY_STOPPED: Record<StopReason, string> = {
+  session: 'Session limit reached',
+  week: 'Weekly limit reached',
+  plan: 'Plan limit reached',
+  memory: 'Memory full',
+  time: 'Took too long',
+  account: 'Claude account problem',
+  service: 'Claude isn’t answering',
+  other: 'Something went wrong',
+};
+
+/** Why work stopped. One worker can be stopped while their colleagues still finish. */
+export const stopOf = (p: Project): Stop | null =>
+  p.problem ?? CREWS[p.kind].roles.map((id) => p.workers[id].stop).find(Boolean) ?? null;
+
+export function whoStopped(p: Project) {
+  const stopped = CREWS[p.kind].roles.filter((id) => p.workers[id].stop);
+  if (stopped.length > 1) return `${stopped.length} workers`;
+  return stopped[0] ? `The ${NAMES[stopped[0]]}` : 'Work';
+}
+
 export type Mood = Project['workers'][RoleId]['status'] | 'away';
 
 /** What a worker's office shows right now. */
-export function lookAt(p: Project, id: RoleId): { mood: Mood; doing: string; log: string[]; pace?: Pace } {
-  const { status, doing, log, pace } = p.workers[id];
+type Look = { mood: Mood; doing: string; log: string[]; pace?: Pace; stop?: Stop };
+
+export function lookAt(p: Project, id: RoleId): Look {
+  const { status, doing, log, pace, stop } = p.workers[id];
   if (isMeeting(p) && guestsOf(p).includes(id)) return { mood: 'away', doing: 'In the meeting room', log };
-  return { mood: status, doing: doing || 'Waiting for their turn', log, pace };
+  return { mood: status, doing: doing || 'Waiting for their turn', log, pace, stop };
 }
 
 export const needsYou = (p: Project) => isMeeting(p) && !hasUnread(p) && !p.problem;
 
-export type Status = 'Needs you' | 'Working' | 'Resting' | 'Stuck' | 'Finished';
+export type Status = 'Needs you' | 'Working' | 'Stopped' | 'Finished';
+
+/** Nothing goes on until the user does something. */
+export const waitsForYou = (p: Project) => needsYou(p) || (p.problem !== null && !p.problem.retryAt);
 
 export function shortStatus(p: Project): Status {
-  if (p.problem) return p.problem.retryAt ? 'Resting' : 'Stuck';
+  if (stopOf(p)) return 'Stopped';
   if (needsYou(p)) return 'Needs you';
   return stageOf(p) === 'done' ? 'Finished' : 'Working';
 }

@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { RoleId } from '../../server/crews.ts';
 import type { Project } from '../../server/project.ts';
-import { lookAt, NAMES, needsYou } from './crew';
+import { lookAt, NAMES, needsYou, WHY_STOPPED } from './crew';
 import { OfficeFloor } from './floor/OfficeFloor';
 import { ProjectPage } from './ProjectPage';
 import { meetingOf } from './route';
+import { GoesOn } from './Stopped';
 import { TimeDetails } from './TimeLeft';
 
 export function Office({ project }: { project: Project }) {
@@ -31,7 +32,7 @@ export function Office({ project }: { project: Project }) {
 }
 
 function WorkerCard({ project, id, onClose }: { project: Project; id: RoleId; onClose: () => void }) {
-  const { doing, log, pace } = lookAt(project, id);
+  const { doing, log, pace, stop } = lookAt(project, id);
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     addEventListener('keydown', closeOnEscape);
@@ -54,6 +55,14 @@ function WorkerCard({ project, id, onClose }: { project: Project; id: RoleId; on
           </Button>
         </CardAction>
       </CardHeader>
+      {stop && (
+        <CardContent className="border-t pt-3">
+          <p className="font-semibold text-destructive">Stopped: {WHY_STOPPED[stop.reason].toLowerCase()}</p>
+          <p>
+            <GoesOn stop={stop} />
+          </p>
+        </CardContent>
+      )}
       {pace && (
         <CardContent className="border-t pt-3">
           <TimeDetails pace={pace} />

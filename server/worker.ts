@@ -5,6 +5,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import {
   query,
   type SDKAssistantMessage,
+  type SDKAssistantMessageError,
   type SDKRateLimitInfo,
   type SDKResultMessage,
 } from '@anthropic-ai/claude-agent-sdk';
@@ -12,7 +13,8 @@ import { z } from 'zod';
 import { toolsFor, type Kit } from './kit.ts';
 import type { Effort, RoleId } from './crews.ts';
 import type { Energy } from './project.ts';
-import { OutOfEnergy, Trouble } from './trouble.ts';
+import { Trouble } from './trouble.ts';
+import { START_OVER, whyStopped } from './why-stopped.ts';
 
 const MINUTE = 60 * 1000;
 const THINKING = { minutes: 10, turns: 15 };
@@ -47,6 +49,7 @@ export const runWorker: RunWorker = async (job) => {
 
   let blocked: SDKRateLimitInfo | null = null;
   let result: SDKResultMessage | null = null;
+  let apiError: SDKAssistantMessageError | null = null;
   let crash: unknown = null;
   try {
     const messages = query({
@@ -71,7 +74,10 @@ export const runWorker: RunWorker = async (job) => {
       },
     });
     for await (const message of messages) {
-      if (message.type === 'assistant') describe(message, job.kit?.folder).forEach(job.onActivity);
+      if (message.type === 'assistant') {
+        apiError = message.error ?? null;
+        describe(message, job.kit?.folder).forEach(job.onActivity);
+      }
       if (message.type === 'result') result = message;
       if (message.type === 'rate_limit_event') {
         const info = message.rate_limit_info;
@@ -84,29 +90,16 @@ export const runWorker: RunWorker = async (job) => {
   }
 
   job.signal.throwIfAborted();
-  if (timeout.aborted) throw new Trouble('This took too long, so I stopped it. Try again.');
-  return readAnswer(job.answer, result, blocked, crash);
-};
-
-function readAnswer<Answer>(
-  schema: z.ZodType<Answer>,
-  result: SDKResultMessage | null,
-  blocked: SDKRateLimitInfo | null,
-  crash: unknown,
-) {
-  const httpStatus = result?.subtype === 'success' ? result.api_error_status : null;
-  if (blocked || httpStatus === 429) throw new OutOfEnergy(blocked?.resetsAt ?? null);
-  if (httpStatus === 401) {
-    throw new Trouble('Claude is signed out. Run “claude” in a terminal and sign in.');
+  if (timeout.aborted) {
+    throw new Trouble(`I stopped this job after ${minutes} minutes. ${START_OVER}`, 'time');
   }
-  if (result?.subtype !== 'success' || result.is_error) {
-    const detail = result?.subtype === 'success' ? result.result : (result?.subtype ?? crash);
-    throw new Trouble(`Claude couldn’t finish this. Try again. (${detail ?? 'no answer'})`);
+  if (result?.subtype !== 'success' || result.is_error || result.api_error_status) {
+    throw whyStopped({ result, blocked, apiError, crash });
   }
-  const answer = schema.safeParse(result.structured_output);
+  const answer = job.answer.safeParse(result.structured_output);
   if (!answer.success) throw new Trouble('The answer came back incomplete. Try again.');
   return answer.data;
-}
+};
 
 type ToolInput = Partial<Record<'query' | 'file_path' | 'purpose' | 'path', string>>;
 

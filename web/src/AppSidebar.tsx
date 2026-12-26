@@ -5,10 +5,10 @@ import {
   Globe,
   LoaderCircle,
   Moon,
+  OctagonX,
   Plus,
   Settings,
   Sun,
-  TriangleAlert,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -29,7 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { Kind } from '../../server/crews.ts';
 import type { Energy, Project } from '../../server/project.ts';
-import { clock, needsYou, shortStatus, type Status } from './crew';
+import { clock, needsYou, shortStatus, stopOf, WHY_STOPPED, type Status } from './crew';
 import { meetingOf, NEW_PROJECT, officeOf, SETTINGS } from './route';
 import { isDark, setDark } from './theme';
 
@@ -46,8 +46,7 @@ const URGENT = 'bg-primary text-primary-foreground';
 const STATUS: Record<Status, { Icon: LucideIcon; look: string }> = {
   'Needs you': { Icon: BellRing, look: URGENT },
   Working: { Icon: LoaderCircle, look: 'text-muted-foreground [&>svg]:animate-spin motion-reduce:[&>svg]:animate-none' },
-  Resting: { Icon: Moon, look: 'text-muted-foreground' },
-  Stuck: { Icon: TriangleAlert, look: URGENT },
+  Stopped: { Icon: OctagonX, look: 'bg-destructive text-background' },
   Finished: { Icon: Check, look: 'text-muted-foreground' },
 };
 
@@ -134,12 +133,14 @@ function ThemeItem() {
 
 function ProjectItem({ project, isCurrent }: { project: Project; isCurrent: boolean }) {
   const status = shortStatus(project);
+  const stop = stopOf(project);
+  const news = stop ? `stopped, ${WHY_STOPPED[stop.reason].toLowerCase()}` : status.toLowerCase();
   const KindIcon = KIND_ICONS[project.kind];
   const { Icon, look } = STATUS[status];
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        tooltip={`${project.name}: ${status.toLowerCase()}`}
+        tooltip={`${project.name}: ${news}`}
         isActive={isCurrent}
         aria-current={isCurrent ? 'page' : undefined}
         className="pr-8"
@@ -156,7 +157,7 @@ function ProjectItem({ project, isCurrent }: { project: Project; isCurrent: bool
         )}
       >
         <Icon />
-        <span className="sr-only">{status}</span>
+        <span className="sr-only">{news}</span>
       </span>
     </SidebarMenuItem>
   );

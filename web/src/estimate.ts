@@ -1,6 +1,8 @@
 import type { Pace } from '../../server/project.ts';
 
 const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const FEW_SECONDS = 10;
 const ALMOST_A_MINUTE = 50;
 
@@ -27,6 +29,16 @@ export function timeLeft(pace: Pace, now: number) {
 export function duration(seconds: number) {
   if (seconds < ALMOST_A_MINUTE) return `${Math.max(1, Math.round(seconds))} sec`;
   return `${Math.round(seconds / MINUTE)} min`;
+}
+
+/** `at` is in seconds and `now` in milliseconds. */
+export function waitUntil(at: number, now: number) {
+  const left = at - now / 1000;
+  if (left < MINUTE) return 'in less than a minute';
+  if (left < HOUR) return `in ${Math.round(left / MINUTE)} min`;
+  if (left >= 2 * DAY) return `in ${Math.round(left / DAY)} days`;
+  const minutes = Math.round(left / MINUTE);
+  return `in ${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
 }
 
 /** The shortest and longest an earlier job like this took. */

@@ -26,10 +26,11 @@ import {
   type RepoChoice,
   type Settings,
   type Snapshot,
+  type Stop,
   type Task,
   type Worker,
 } from './project.ts';
-import { newProject, setWorker, specFile, upgrade } from './records.ts';
+import { newProject, setWorker, specFile, stopWorker, upgrade } from './records.ts';
 import { prepareWorkspace, readSettings, saveSettings } from './settings.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
@@ -204,6 +205,9 @@ export class Factory {
     if (!p.problem) return;
     clearTimeout(this.#timers.get(id));
     p.problem = null;
+    for (const role of CREWS[p.kind].roles) {
+      if (p.workers[role].status === 'stuck') setWorker(p, role, 'idle', 'About to try again');
+    }
     this.#save(p);
     this.#wake(p);
   }
@@ -500,7 +504,10 @@ export class Factory {
           },
         });
       } catch (error) {
-        if (!signal.aborted) show('stuck', messageOf(error));
+        if (!signal.aborted) {
+          stopWorker(p, role, stopOf(error));
+          this.#save(p);
+        }
         throw error;
       }
     };
@@ -516,16 +523,17 @@ export class Factory {
   }
 
   #pause(p: Project, error: unknown) {
-    const outOfEnergy = error instanceof OutOfEnergy;
-    const retryAt = outOfEnergy
-      ? (error.resetsAt ?? Date.now() / 1000 + RETRY_WITHOUT_RESET_TIME_S)
-      : null;
-    p.problem = { message: messageOf(error), retryAt };
-    for (const id of CREWS[p.kind].roles) {
-      const { status } = p.workers[id];
-      if (status === 'working') setWorker(p, id, 'stuck', p.problem.message);
+    const { roles } = CREWS[p.kind];
+    // Some work, such as getting Docker ready, happens outside a worker's own job.
+    for (const id of roles) {
+      if (p.workers[id].status === 'working') stopWorker(p, id, stopOf(error));
     }
-    if (retryAt) this.#retryAt(p, retryAt);
+    const stopped = roles.filter((id) => p.workers[id].stop);
+    // Something the user must solve matters more than a limit that ends by itself.
+    const who = stopped.find((id) => !p.workers[id].stop!.retryAt) ?? stopped[0] ?? null;
+    const stop = who ? p.workers[who].stop! : stopOf(error);
+    p.problem = { ...stop, who };
+    if (stop.retryAt) this.#retryAt(p, stop.retryAt);
     this.#save(p);
   }
 
@@ -591,5 +599,11 @@ function sendBack(build: Build, issues: Issue[], kind: Task['kind']) {
   build.reviewed = false;
 }
 
-const messageOf = (error: unknown) =>
-  error instanceof Trouble ? error.message : `Something broke in the factory. (${error})`;
+function stopOf(error: unknown): Stop {
+  if (error instanceof OutOfEnergy) {
+    const retryAt = error.resetsAt ?? Date.now() / 1000 + RETRY_WITHOUT_RESET_TIME_S;
+    return { reason: error.reason, message: error.message, retryAt };
+  }
+  if (error instanceof Trouble) return { reason: error.reason, message: error.message, retryAt: null };
+  return { reason: 'other', message: `Something broke in the factory. (${error})`, retryAt: null };
+}

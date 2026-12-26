@@ -230,6 +230,27 @@ test('running out of energy pauses, then continues by itself', async () => {
   expect(project().problem).toBeNull();
 });
 
+test('you see who stopped and why, even while a colleague still works', async () => {
+  failures.cto = new Trouble('Too much at once.', 'memory');
+  frozen = 'design';
+  await factory.create('web', 'An idea');
+  await vi.waitFor(() => expect(project().workers.cto.stop?.reason).toBe('memory'));
+  expect(project().problem).toBeNull();
+  expect(project().workers.design.status).toBe('working');
+});
+
+test('a problem only you can solve is shown before a limit that ends by itself', async () => {
+  failures.cto = new OutOfEnergy(Date.now() / 1000 + 3600, 'week');
+  failures.design = new Trouble('Signed out.', 'account');
+  const id = await factory.create('web', 'An idea');
+  await vi.waitFor(() => expect(project().problem).not.toBeNull());
+  expect(project().problem).toEqual({ reason: 'account', message: 'Signed out.', retryAt: null, who: 'design' });
+  expect(project().workers.cto.stop).toMatchObject({ reason: 'week' });
+  factory.retry(id);
+  await reach('meeting');
+  expect(project().workers.cto.stop).toBeUndefined();
+});
+
 test('one failed worker does not lose the work of another', async () => {
   failures.cto = new Trouble('Try again.');
   const id = await factory.create('web', 'An idea');

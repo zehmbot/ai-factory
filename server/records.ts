@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { CREWS, type Kind, type RoleId } from './crews.ts';
-import type { Project, Worker } from './project.ts';
+import type { Project, Stop, Worker } from './project.ts';
 
 const MAX_LOG = 40;
 
@@ -45,6 +45,9 @@ export function upgrade(saved: Project): Project {
   const p = { ...blank, ...saved, workers: { ...blank.workers, ...saved.workers } };
   // Whoever was working when the factory closed starts that job again.
   for (const worker of Object.values(p.workers)) delete worker.pace;
+  if (p.problem && !p.problem.reason) {
+    p.problem = { ...p.problem, reason: p.problem.retryAt ? 'plan' : 'other', who: null };
+  }
   if (p.proposal) {
     p.proposal = { ...p.proposal, look: p.proposal.look ?? [], play: p.proposal.play ?? [] };
   }
@@ -66,6 +69,11 @@ export function setWorker(p: Project, role: RoleId, status: Worker['status'], te
   const { log, pace } = p.workers[role];
   const newLog = log.at(-1) === text ? log : [...log, text].slice(-MAX_LOG);
   p.workers[role] = { status, doing: text, log: newLog, pace: status === 'working' ? pace : undefined };
+}
+
+export function stopWorker(p: Project, role: RoleId, stop: Stop) {
+  setWorker(p, role, 'stuck', stop.message);
+  p.workers[role].stop = stop;
 }
 
 export function specFile({ name, idea, proposal, findings }: Project) {
