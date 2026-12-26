@@ -60,7 +60,7 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 | `docker/godot/` | Godot in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/app.ts` | Local web server |
-| `web/src/` | The interface, with all the pixel art in `art/` |
+| `web/src/` | The interface. The office seen from above is in `floor/`, other pixel art in `art/` |
 
 ## Work on it
 
@@ -72,7 +72,7 @@ npm test
 For live reloading of the interface, keep the factory running and open `npm run dev` beside it.
 
 To add a kind of project, add its crew to `server/crews.ts`, its rules to `server/briefs.ts`, and its
-characters and offices to `web/src/art/`.
+characters to `web/src/art/` and `web/src/floor/`.
 
 Role descriptions come from [agency-agents](https://github.com/msitarzewski/agency-agents) under the
 MIT licence in `server/roles/LICENSE`, except the Game Developer, which was written for this project. Clawd is Anthropic's character.

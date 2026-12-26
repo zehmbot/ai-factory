@@ -123,22 +123,34 @@ main > .notice { margin-bottom: 1rem; }
 canvas { display: block; image-rendering: pixelated; }
 .frame { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--ink); }
 
-/* Office */
-.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); gap: 0.9rem; }
-.rooms li { display: grid; }
-.room { padding: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--card); color: var(--ink); font-weight: 400; text-align: start; display: flex; flex-direction: column; align-items: stretch; justify-content: start; gap: 0; }
-.room .caption { padding: 0.75rem 0.95rem 0.95rem; display: grid; gap: 0.2rem; font-size: 0.9375rem; line-height: 1.4; overflow-wrap: anywhere; }
-.room b { font: 600 1.25rem/1.1 var(--pixel); }
-.room.idle, .room.away { background: var(--beige); }
-.room.idle .caption > span, .room.away .caption > span { color: var(--muted); }
-.room.working { background: var(--accent); border-color: var(--accent); color: #fff; }
-.room.stuck { background: var(--tint); border-color: var(--orange); }
-
-@media (min-width: 1100px) {
-  .rooms.of-8 { grid-template-columns: repeat(4, 1fr); }
-  .rooms.of-9 { grid-template-columns: repeat(3, 1fr); }
+/* Office: one pixel picture, with badges and speech bubbles on top */
+.office { position: relative; }
+.floor { overflow-x: auto; height: 30rem; display: grid; justify-content: safe center; align-content: center; }
+.floor > div { position: relative; }
+.floor canvas { width: 100%; height: 100%; }
+.corner, .badge, .bubble { position: absolute; }
+.corner { padding: 0; min-height: 0; background: none; border: 0; border-radius: 12px; translate: -50% -50%; }
+.corner:focus-visible { outline: none; }
+.corner:is(:hover, :focus-visible, [aria-pressed='true']) + .badge { background: var(--accent); outline: 3px solid #fff; box-shadow: 0 0 0 5px var(--accent); z-index: 2; }
+.badge { z-index: 1; display: flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.5rem; border-radius: 5px; background: var(--ink); color: #fff; font-size: 0.8125rem; font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; translate: -50% -50%; }
+span.badge { pointer-events: none; }
+.badge.working, .badge.stuck { background: var(--accent); }
+.badge.idle, .badge.away { background: #8d857a; }
+.meeting-badge { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 2px 6px #2d2d2b2e; padding: 0.35rem 0.75rem; }
+.meeting-badge .lucide { color: var(--orange); }
+.bubble { z-index: 2; width: max-content; max-width: 13rem; padding: 0.4rem 0.65rem; border: 2px solid var(--ink); background: #fff; font-size: 0.8125rem; font-weight: 500; line-height: 1.35; translate: -50% -100%; pointer-events: none; }
+.bubble span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.bubble::after { content: ''; position: absolute; inset: 100% auto auto 50%; width: 6px; height: 6px; margin-left: -3px; background: var(--ink); }
+.bubble.stuck { border-color: var(--accent); }
+.worker-card { position: absolute; z-index: 3; inset: 0 0 auto auto; width: min(20rem, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px -12px #2d2d2b59; }
+.worker-card .icon-button { position: absolute; inset: 0.5rem 0.5rem auto auto; }
+.worker-card h2 { padding-inline-end: 2.5rem; }
+@media (min-width: 801px) and (min-height: 560px) {
+  main:has(> .office) { height: 100dvh; display: flex; flex-direction: column; padding-bottom: 1rem; }
+  main:has(> .office) .page-header { margin-bottom: 0.5rem; }
+  .office { flex: 1; min-height: 0; }
+  .floor { height: 100%; }
 }
-@media (min-width: 1200px) { .rooms.of-9 { grid-template-columns: repeat(5, 1fr); } }
 
 /* Meeting room */
 .seats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); color: #fff; font-size: 0.75rem; font-weight: 500; line-height: 1.2; text-align: center; }
@@ -249,8 +261,6 @@ summary { cursor: pointer; font-weight: 600; padding-block: 0.6rem; }
 /* Dialogs */
 dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 0; width: min(30rem, calc(100vw - 2rem)); color: var(--ink); background: var(--card); box-shadow: 0 24px 60px -20px #2d2d2b66; }
 dialog::backdrop { background: #2d2d2b80; }
-.close { position: absolute; inset: 0.6rem 0.6rem auto auto; }
-.close button { background: var(--card); border-color: var(--line); color: var(--ink); }
 .dialog-body { padding: 1.35rem; display: grid; gap: 0.75rem; }
 .log { display: grid; gap: 0.4rem; max-height: 14rem; overflow-y: auto; overflow-wrap: anywhere; }
 .actions { display: flex; gap: 0.75rem; align-items: center; }
@@ -263,14 +273,10 @@ dialog::backdrop { background: #2d2d2b80; }
   main { padding-top: 1.25rem; }
   h1 { font-size: 1.875rem; }
 }
-@media (max-width: 480px) {
-  .rooms { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
-  .room .caption { padding: 0.6rem 0.65rem 0.7rem; font-size: 0.8125rem; }
-  .room b { font-size: 1.0625rem; }
-}
 @media (max-width: 480px) { .seats { font-size: 0.6875rem; letter-spacing: -0.045em; } }
 @media (hover: hover) {
   button:hover:not(:disabled), .button:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+  .corner:hover:not(:disabled) { background: none; border-color: transparent; }
   .new:hover { background: #000; border-color: #000; }
   .second:hover:not(:disabled) { background: var(--beige); border-color: var(--line); }
   .icon-button:hover:not(:disabled) { background: var(--beige-deep); border-color: transparent; color: var(--ink); }
@@ -278,6 +284,4 @@ dialog::backdrop { background: #2d2d2b80; }
   .row:hover:not([aria-current]) { background: var(--beige-deep); }
   .tabs [role='tab']:hover { background: var(--beige); color: var(--ink); border-color: transparent; }
   .tabs [role='tab'][aria-selected='true']:hover { border-color: var(--orange); }
-  .room:hover:not(:disabled) { background: var(--beige-deep); border-color: var(--muted); }
-  .room.working:hover:not(:disabled) { background: var(--accent-deep); border-color: var(--accent-deep); }
 }

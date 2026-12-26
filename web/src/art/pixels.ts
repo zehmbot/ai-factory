@@ -16,10 +16,6 @@ export const DARK_WOOD = '#6b4233';
 export const GREY = '#8f8c99';
 export const PURPLE = '#6a539c';
 export const FLOOR = '#5a524b';
-export const FLOOR_LINE = '#6d645c';
 /** The interface's warm beiges, so the rooms belong to the page. */
 export const WALL = '#ece3d6';
-export const WARM_WALL = '#f5e6d6';
 export const MEETING_WALL = '#dfd3c3';
-/** Laid over rooms where nobody is working. */
-export const FADED = '#faf8f4a6';
