@@ -18,9 +18,15 @@ import { Page } from './Page';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
 import { isDark } from './theme';
+import { StylePicker } from './StylePicker';
 import { useAction } from './useAction';
 
 const SPACE_PER_WORKER = 18;
+
+const USUAL_STYLES: Record<Kind, string> = {
+  web: 'The team usually goes for clean and modern, in colours that suit your idea.',
+  game: 'The team usually goes for clean low-poly in 3D, or bold cartoon shapes in 2D.',
+};
 
 const KINDS: { kind: Kind; label: string; example: string }[] = [
   {
@@ -38,18 +44,24 @@ const KINDS: { kind: Kind; label: string; example: string }[] = [
 export function NewProject() {
   const [kind, setKind] = useState<Kind>('web');
   const [idea, setIdea] = useState('');
+  const [style, setStyle] = useState('');
   const [repo, setRepo] = useState<RepoChoice>(NO_REPO);
   const { busy, error, run } = useAction();
 
+  const pickKind = (chosen: Kind) => {
+    setKind(chosen);
+    setStyle('');
+  };
+
   const start = () =>
     run(async () => {
-      location.hash = officeOf(await createProject(kind, idea, repo.url ? repo : undefined));
+      location.hash = officeOf(await createProject(kind, idea, style, repo.url ? repo : undefined));
     });
 
   return (
     <Page title="New project" description="Your crew is ready." className="bg-muted/50">
       <form
-        className="mx-auto max-w-2xl md:mt-[4vh]"
+        className="mx-auto max-w-3xl"
         onSubmit={(e) => {
           e.preventDefault();
           void start();
@@ -68,7 +80,7 @@ export function NewProject() {
                   variant="outline"
                   spacing={2}
                   value={[kind]}
-                  onValueChange={([chosen]) => chosen && setKind(chosen as Kind)}
+                  onValueChange={([chosen]) => chosen && pickKind(chosen as Kind)}
                 >
                   {KINDS.map((option) => {
                     const Icon = KIND_ICONS[option.kind];
@@ -86,7 +98,7 @@ export function NewProject() {
                 </ToggleGroup>
                 <Textarea
                   id="idea"
-                  className="min-h-28"
+                  className="min-h-20"
                   maxLength={5000}
                   required
                   value={idea}
@@ -96,6 +108,14 @@ export function NewProject() {
                 />
                 <FieldDescription id="idea-help">
                   A sentence or two is enough. The team shows you a spec before anything gets built.
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel>Which art style do you want?</FieldLabel>
+                {/* The key starts over when the other kind has other styles. */}
+                <StylePicker key={kind} kind={kind} withTeam onChange={setStyle} />
+                <FieldDescription>
+                  {style ? 'The team tells you how well it can do this before anything gets built.' : USUAL_STYLES[kind]}
                 </FieldDescription>
               </Field>
               <Accordion>

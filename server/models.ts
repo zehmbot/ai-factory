@@ -192,8 +192,9 @@ export const MODEL_GUIDE = `How you make 3D models here:
 - "lumpy": 0.05 to 0.25 pushes the surface in and out. Use it for rocks, leaves and clouds, with few segments.
 - "piece": a part that moves on its own, such as an arm, a door or a wheel. Give each piece a pivot in
   "pieces". Write left and right pieces as two parts, not with mirror.
-- Good models have a strong silhouette, big simple forms, exaggerated proportions, and a little detail
-  where people look. Parts overlap instead of floating.
+- The approved style comes first: smooth and round, blocky, few sides, muted or loud colours. Whatever
+  the style, good models have a strong silhouette, big simple forms, and a little detail where
+  people look. Parts overlap instead of floating.
 
 This recipe builds a small fox:
 ${JSON.stringify(EXAMPLE)}`;

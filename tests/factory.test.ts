@@ -64,7 +64,7 @@ const paceOf = (role: RoleId) => project().workers[role].pace;
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
 
 async function reachDemo(repo?: RepoChoice) {
-  const id = await factory.create('web', 'An idea', repo);
+  const id = await factory.create('web', 'An idea', { repo });
   await reach('meeting');
   await factory.approve(id, 1);
   await reach('demo');
@@ -142,6 +142,31 @@ test('a message in the meeting updates the spec', async () => {
   await expect(factory.approve(id, 1)).rejects.toThrow(NotNow);
   frozen = 'cto';
   await factory.approve(id, 2);
+});
+
+test('the team says how well it can do your art style, and you can take the closest one', async () => {
+  const anime = { wanted: 'Anime', chosenBy: 'person', fit: 'weak', why: 'Faces will look simple.', closest: 'Bold cartoon' };
+  special.set(BRIEFS.web.design.answer, [{ screens: ['Home'], look: ['Big eyes'], style: anime, say: 'Hm' }]);
+  const cartoon = { wanted: 'Bold cartoon', chosenBy: 'person', fit: 'strong', why: 'Clean shapes.', closest: '' };
+  const { proposal } = usual().get(BRIEFS.web.reply.answer) as { proposal: object };
+  special.set(BRIEFS.web.reply.answer, [{ reply: 'Done', proposal: { ...proposal, look: ['Thick lines'], style: cartoon } }]);
+
+  const id = await factory.create('web', 'A shop', { style: 'Anime' });
+  await reach('meeting');
+  const asked = 'The art style they picked: Anime';
+  expect(jobs.find(({ role }) => role === 'design')!.prompt).toContain(asked);
+  expect(project().proposal!.style).toEqual(anime);
+  factory.send(id, 'Let’s use the closest style instead: Bold cartoon');
+  await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
+  expect(project()).toMatchObject({ version: 2, proposal: { style: cartoon, look: ['Thick lines'] } });
+  factory.send(id, 'Thanks');
+  await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
+  // The style in the spec counts now, not the first pick.
+  expect(jobs.at(-1)!.prompt).not.toContain(asked);
+  frozen = 'cto';
+  await factory.approve(id, project().version);
+  const spec = readFileSync(join(project().folder!, 'SPEC.md'), 'utf8');
+  expect(spec).toContain('- Art style: Bold cartoon');
 });
 
 test('a note sent early is answered before you approve', async () => {

@@ -12,8 +12,8 @@ export const CHOOSING_GODOT = `Choosing an engine for a game:
 - Small 2D games can be plain browser code.
 - For 3D, or when the person wants a Windows game, use Godot 4.8 with the image ${GODOT_IMAGE}. It
   makes a browser version for testing and a Windows game for the person.
-- The Technical Artist makes the 3D models in Blender, in a clean, low-poly style. No ready-made
-  models are available. For a 3D game, give the artist a task for the main models early, right after
+- The Technical Artist makes the 3D models in Blender, in the style the person asked for, or clean and
+  low-poly if they didn't ask for one. No ready-made models are available. For a 3D game, give the artist a task for the main models early, right after
   the first playable version.`;
 
 export const GODOT_RULES = `How Godot games work here:
@@ -30,7 +30,8 @@ export const GODOT_RULES = `How Godot games work here:
   look_at(target, Vector3.UP, true). Its fixed parts are a mesh named "body", and each moving piece is a
   node with its own name and pivot. Animate those pieces in code: walking, breathing, waving, squashing.
   Leave models/ to the artist.
-- Make it look finished: a sky and fog that set a mood, a warm key light with shadows, a few colours
+- For a retro or pixel look in 3D, draw the game in a small SubViewport and enlarge it without smoothing.
+- Make it look finished, in the approved style. Unless that style asks for something else: a sky and fog that set a mood, a warm key light with shadows, a few colours
   that belong together, materials with some variety, and small movements everywhere. Bare grey
   shapes are not finished.
 - Movement follows delta time and feels physical: things speed up downhill and slow down uphill. The camera is smooth and never goes through things.

@@ -1,8 +1,10 @@
 import type { Project, Proposal } from '../../server/project.ts';
 import type { Part } from './Parts';
+import { StyleCard } from './StyleCard';
 
 /** The proposal in parts that each fit on the screen. */
-export function specParts({ kind, proposal, findings }: Project): Part[] {
+export function specParts(project: Project): Part[] {
+  const { kind, proposal, findings } = project;
   const research = { name: 'Research', content: <Points items={findings} /> };
   if (!proposal) {
     const waiting = (
@@ -10,10 +12,11 @@ export function specParts({ kind, proposal, findings }: Project): Part[] {
     );
     return [{ name: 'Overview', content: waiting }, ...(findings.length > 0 ? [research] : [])];
   }
-  const { summary, features, leftOut, play, screens, look, stack, build } = proposal;
+  const { summary, features, leftOut, play, screens, look, style, stack, build } = proposal;
   const overview = (
     <>
       <p className="leading-relaxed">{summary}</p>
+      {style && <StyleCard project={project} style={style} />}
       <Columns>
         <List title={kind === 'game' ? 'What it has' : 'What it does'} items={features} />
         <List title="Not in the first version" items={leftOut} />

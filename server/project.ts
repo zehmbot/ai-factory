@@ -14,6 +14,16 @@ export type Stage =
   | 'demo'
   | 'done';
 
+/** The art style, and how well the crew can make it. */
+export type Style = {
+  wanted: string;
+  chosenBy: 'person' | 'team';
+  fit: 'strong' | 'partly' | 'weak';
+  why: string;
+  /** What the crew can do well instead. Empty when the fit is strong. */
+  closest: string;
+};
+
 export type Proposal = {
   summary: string;
   features: string[];
@@ -23,6 +33,8 @@ export type Proposal = {
   screens: string[];
   /** Colours, type and mood, exact enough for the developers to follow. */
   look: string[];
+  /** Null until the design is done, and in specs from before the crew talked about styles. */
+  style: Style | null;
   stack: { part: string; choice: string; why: string }[];
   build: string[];
 };
@@ -118,6 +130,8 @@ export type Project = {
   created: number;
   name: string;
   idea: string;
+  /** The art style picked on the first page. Null means the team chooses. */
+  style: string | null;
   findings: string[];
   proposal: Proposal | null;
   /** Whether each adviser agrees with the CTO's stack. */

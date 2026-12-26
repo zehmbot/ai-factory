@@ -29,8 +29,8 @@ async function ask(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: objec
   throw new Error(message ?? 'That didn’t work. Please try again.');
 }
 
-export const createProject = async (kind: Kind, text: string, repo?: RepoChoice) =>
-  ((await (await ask('POST', '/projects', { kind, text, repo })).json()) as { id: string }).id;
+export const createProject = async (kind: Kind, text: string, style: string, repo?: RepoChoice) =>
+  ((await (await ask('POST', '/projects', { kind, text, style, repo })).json()) as { id: string }).id;
 export const sendMessage = (id: string, text: string) => ask('POST', `/projects/${id}/messages`, { text });
 export const approve = (p: Project) => ask('POST', `/projects/${p.id}/approve`, { version: p.version });
 export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/projects/${id}/repo`, repo);

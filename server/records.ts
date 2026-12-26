@@ -15,12 +15,13 @@ const newWorkers = () =>
       .map((id): [RoleId, Worker] => [id, { status: 'idle', doing: '', log: [] }]),
   ) as Record<RoleId, Worker>;
 
-export const newProject = (kind: Kind, idea: string): Project => ({
+export const newProject = (kind: Kind, idea: string, style: string | null = null): Project => ({
   id: randomUUID(),
   kind,
   created: Date.now(),
   name: workingTitle(idea),
   idea,
+  style,
   findings: [],
   proposal: null,
   opinions: {},
@@ -52,7 +53,7 @@ export function upgrade(saved: Project): Project {
     p.problem = { ...p.problem, reason: p.problem.retryAt ? 'plan' : 'other', who: null };
   }
   if (p.proposal) {
-    p.proposal = { ...p.proposal, look: p.proposal.look ?? [], play: p.proposal.play ?? [] };
+    p.proposal = { ...p.proposal, look: p.proposal.look ?? [], play: p.proposal.play ?? [], style: p.proposal.style ?? null };
   }
   if (p.proposal && !p.proposal.stack) {
     p.proposal.stack = [];
@@ -80,13 +81,13 @@ export function stopWorker(p: Project, role: RoleId, stop: Stop) {
 }
 
 export function specFile({ name, idea, proposal, findings }: Project) {
-  const { summary, features, leftOut, play, screens, look, stack, build } = proposal!;
+  const { summary, features, leftOut, play, screens, look, style, stack, build } = proposal!;
   const sections = Object.entries({
     'What it does': features,
     'Not in the first version': leftOut,
     'How it plays': play,
     Screens: screens,
-    Look: look,
+    Look: [...(style ? [`Art style: ${style.wanted}`] : []), ...look],
     Stack: stack.map(({ part, choice, why }) => `${part}: ${choice}. ${why}`),
     'How it gets built': build,
     Research: findings,

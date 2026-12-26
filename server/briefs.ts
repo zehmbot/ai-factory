@@ -30,7 +30,8 @@ const WORKSHOP_RULES = `How the workshop works:
   port in $PORT. It must work in a fresh container and when run again.
 - test.sh runs the automated tests and stops with an error if one fails.
 - README.md says briefly what this is and how to start it.
-- Follow the look in the proposal on every screen, on phones too. A plain, unstyled page isn't
+- Follow the style and look in the proposal on every screen, on phones too. They win over any other
+  advice here about how things should look. A plain, unstyled page isn't
   finished.
 - Don't leave servers running, and don't use git. The factory saves your work when you finish.
 - Earlier work on your task may already be in the folder. Look before you start.
@@ -52,17 +53,19 @@ const GAME_RULES = `Rules for games:
 /** What differs between the kinds of project. */
 const KINDS: Record<
   Kind,
-  { thing: string; rules: string; owners: Partial<Record<DeveloperId, string>>; test: string }
+  { thing: string; rules: string; usualStyle: string; owners: Partial<Record<DeveloperId, string>>; test: string }
 > = {
   web: {
     thing: 'web app',
     rules: '',
+    usualStyle: 'clean and modern',
     owners: { front: 'what people see', back: 'data and logic' },
     test: 'Use it like a real person with the try_app tool: go through every feature in the proposal, wrong input, and a phone-sized screen.',
   },
   game: {
     thing: 'browser game',
     rules: `\n\n${GAME_RULES}`,
+    usualStyle: 'clean, colourful low-poly for 3D, and bold, simple cartoon shapes for 2D',
     owners: {
       gamedev: 'rules, movement, controls, screens and sound',
       art: 'how it looks and moves: characters, 3D models, backgrounds, effects',
@@ -74,6 +77,18 @@ const KINDS: Record<
 
 const list = (description: string) => z.array(z.string()).min(1).describe(description);
 const say = z.string();
+/** What the designer can promise. Update it whenever the crew gets a new way to make art. */
+const styleRules = (usual: string) => `The art style:
+- If they picked or described no style, choose one the crew makes well. Start from this: ${usual}. Then fit it
+  to the subject: a horror game is dark, a cooking app is warm.
+- The style the person asked for always wins over your own taste and over any default. Plan the look for it.
+- The crew makes all art in code or, for 3D games, in Blender. It has no image generator and can't use
+  photos or artwork from elsewhere. Judge honestly how well it can make the style:
+  strong: flat, minimal, geometric, neon, low-poly 3D, toy-like, cartoon, simple pixel art and retro.
+  partly: hand-drawn, watercolour, comic, painted textures, detailed or smoothly animated pixel art.
+  weak: realistic, photographic, anime characters, detailed illustrations.
+- If it isn't strong, say so in "say", and name the closest style the crew can make well. The person decides.
+  Until they do, plan the look for the style they asked for, as well as the crew can make it.`;
 const RECHECK =
   'If the task list already has fixes, check only those and what they could have broken.';
 
@@ -88,6 +103,18 @@ const screens = list('Two to five screens and what is on each');
 const look = list(
   'Three to five decisions on how it looks: exact colours, typefaces, shapes and mood, chosen for this subject',
 );
+const style = z
+  .object({
+    wanted: z.string().describe('The art style, in a few plain words'),
+    chosenBy: z.enum(['person', 'team']).describe('Whether they asked for it, or you picked it for them'),
+    fit: z.enum(['strong', 'partly', 'weak']).describe('How well this crew can make it'),
+    why: z
+      .string()
+      .describe('One honest sentence. If they asked: what will look right and what will not. If you picked: why it suits this.'),
+    closest: z
+      .string()
+      .describe('Unless the fit is strong: the nearest style you can make well, in one sentence. Otherwise empty.'),
+  });
 const stack = z
   .array(
     z.object({
@@ -113,13 +140,14 @@ const brief = <Answer>(name: JobName, task: string, answer: z.ZodType<Answer>): 
 });
 
 function briefsFor(kind: Kind) {
-  const { thing, rules, owners, test } = KINDS[kind];
+  const { thing, rules, owners, test, usualStyle } = KINDS[kind];
+  const styles = styleRules(usualStyle);
   const isGame = kind === 'game';
   const runs = `${HOW_APPS_RUN}${rules}${isGame ? `\n\n${CHOOSING_GODOT}` : ''}`;
   const workshop = `${WORKSHOP_RULES}${rules}`;
   const jobs = Object.entries(owners).map(([id, job]) => `${id}: ${job}`);
   const owner = z.enum(CREWS[kind].developers).describe(jobs.join('. '));
-  const design = isGame ? { play, screens, look } : { screens, look };
+  const design = isGame ? { play, screens, look, style } : { screens, look, style };
 
   const issues = z.array(
     z.object({
@@ -153,14 +181,16 @@ function briefsFor(kind: Kind) {
     ),
     buildPlan: brief(
       'plan',
-      `Choose the stack and the build steps. There is no default stack: pick what fits this project best, and prefer few, well-known parts.\n\n${runs}`,
+      `Choose the stack and the build steps. There is no default stack: pick what fits this project and the art style they asked for best, and prefer few, well-known parts.\n\n${runs}`,
       z.object({ stack, build, say }),
     ),
     design: brief(
       'design',
-      isGame
-        ? 'Design the game. Find the one action that is fun to repeat, and build everything on it. Keep the first version to what one person can finish playing in a few minutes. Then decide the look: give it a character of its own.'
-        : 'Describe the screens, keeping the number of screens and steps low. Then decide the look: give it a character that suits the subject and the people using it, not a generic template.',
+      `${
+        isGame
+          ? 'Design the game. Find the one action that is fun to repeat, and build everything on it. Keep the first version to what one person can finish playing in a few minutes. Then decide the look: give it a character of its own.'
+          : 'Describe the screens, keeping the number of screens and steps low. Then decide the look: give it a character that suits the subject and the people using it, not a generic template.'
+      }\n\n${styles}`,
       z.object({ ...design, say }),
     ),
     opinion: brief(
@@ -175,7 +205,7 @@ function briefsFor(kind: Kind) {
     ),
     reply: brief(
       'reply',
-      "You are in the meeting, speaking for the team. Answer the person's latest messages. If they want something changed, change the proposal and keep every part of it consistent.",
+      `You are in the meeting, speaking for the team. Answer the person's latest messages. If they want something changed, change the proposal and keep every part of it consistent. If they choose another art style, update "style" and "look" together.\n\n${styles}`,
       z.object({
         reply: z.string().describe('Your answer to the person, one to three sentences'),
         proposal: z
@@ -222,6 +252,8 @@ const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n')
 export function writePrompt(p: Project, task: string) {
   const { kind, idea, findings, proposal, build: work, chat } = p;
   const parts = [`The person asked for a ${KINDS[kind].thing}:\n${idea}`];
+  // Once there is a proposal with a style, that one counts.
+  if (p.style && !proposal?.style) parts.push(`The art style they picked: ${p.style}`);
   if (findings.length > 0) parts.push(`Research:\n${bullets(findings)}`);
   if (proposal) parts.push(`${p.approved ? 'Approved' : 'Current'} proposal:\n${JSON.stringify(proposal, null, 1)}`);
   if (work) {

@@ -128,9 +128,9 @@ export class Factory {
     this.#db.close();
   }
 
-  async create(kind: Kind, idea: string, repo?: RepoChoice) {
+  async create(kind: Kind, idea: string, { repo, style }: { repo?: RepoChoice; style?: string } = {}) {
     if (repo) await this.#outside.history.checkRepo(repo);
-    const p = newProject(kind, idea);
+    const p = newProject(kind, idea, style || null);
     if (repo) p.repo = { ...repo, pushed: false };
     this.#projects.set(p.id, p);
     this.#save(p);
@@ -297,7 +297,7 @@ export class Factory {
 
   readonly #writeSpec: Step = async (p, signal) => {
     const { say, ...spec } = await this.#work(p, 'pm', 'Writing the spec', BRIEFS[p.kind].spec, signal);
-    p.proposal = { ...spec, play: [], screens: [], look: [], stack: [], build: [] };
+    p.proposal = { ...spec, play: [], screens: [], look: [], style: null, stack: [], build: [] };
     p.version = 1;
     this.#finish(p, 'pm', say, 'Finished the spec');
   };
