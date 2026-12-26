@@ -11,6 +11,7 @@ import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { GODOT_IMAGE, WINDOWS_BUILDS } from './godot.ts';
+import { makeModel, MODEL_GUIDE, modelFile, pictureOf } from './models.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
@@ -196,6 +197,13 @@ export class Factory {
     return this.#outside.history.accounts();
   }
 
+  modelPicture(id: string, name: string) {
+    const { folder, build } = this.#find(id);
+    if (!build?.models?.some((model) => model.name === name)) return null;
+    const file = join(folder!, pictureOf(name));
+    return isInside(folder!, file) ? file : null;
+  }
+
   pictureFile(id: string) {
     return join(this.#data, '.pictures', `${this.#find(id).id}.jpg`);
   }
@@ -358,8 +366,12 @@ export class Factory {
     const doing = task.kind === 'fix' ? `Fixing: ${task.title}` : `Building: ${task.title}`;
     const app = this.#liveApp(p);
     try {
-      const kit = { ...this.#usingKit(p, app, signal), canEdit: true };
-      const answer = await this.#work(p, task.owner, doing, forTask(p.kind, task), signal, kit);
+      const kit: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
+      const makesModels = task.owner === 'art' && p.build!.image === GODOT_IMAGE;
+      if (makesModels) kit.model = (name) => this.#makeModel(p, name, kit.run!);
+      const brief = forTask(p.kind, task, makesModels ? MODEL_GUIDE : '');
+      const answer = await this.#work(p, task.owner, doing, brief, signal, kit);
+      p.build!.models = p.build!.models?.filter(({ name }) => existsSync(join(p.folder!, modelFile(name))));
       await this.#outside.history.save(p.folder!, `${task.kind}: ${task.title}`);
       task.done = true;
       this.#finish(p, task.owner, answer.say, `Finished: ${task.title}`);
@@ -367,6 +379,16 @@ export class Factory {
       await app.close();
     }
   };
+
+  async #makeModel(p: Project, name: string, run: NonNullable<Kit['run']>) {
+    const made = await makeModel(p.folder!, name, run);
+    if (made.model) {
+      const others = p.build!.models?.filter((model) => model.name !== name) ?? [];
+      p.build!.models = [...others, made.model];
+      this.#save(p);
+    }
+    return made;
+  }
 
   readonly #test: Step = async (p, signal) => {
     setWorker(p, 'test', 'working', 'Starting the app');
@@ -577,9 +599,9 @@ const placeOf = ({ id, folder, build }: Project): Place => ({
   image: build!.image,
 });
 
-function forTask(kind: Kind, { kind: change, title, details }: Task): Brief<{ say: string }> {
+function forTask(kind: Kind, { kind: change, title, details }: Task, guide: string): Brief<{ say: string }> {
   const { task, answer } = BRIEFS[kind].buildTask;
-  return { name: change === 'fix' ? 'fix' : 'build', task: `${title}\n${details}\n\n${task}`, answer };
+  return { name: change === 'fix' ? 'fix' : 'build', task: `${title}\n${details}\n\n${task}\n\n${guide}`, answer };
 }
 
 /** One job with several fixes costs far less of the Claude plan than several jobs. */

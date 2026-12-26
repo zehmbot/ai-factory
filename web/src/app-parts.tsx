@@ -4,8 +4,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
-import { appLink, connectRepo, pictureLink, playWindowsGame, showWindowsGame } from './api';
+import { stageOf, type Build, type Model, type Project, type RepoChoice } from '../../server/project.ts';
+import { appLink, connectRepo, modelLink, pictureLink, playWindowsGame, showWindowsGame } from './api';
 import { THINGS } from './crew';
 import { ErrorText } from './ErrorText';
 import type { Part } from './Parts';
@@ -20,6 +20,7 @@ export function appParts(project: Project): Part[] {
   const thing = kind === 'game' ? 'Game' : 'App';
   return [
     ...(isReady(project) ? [{ name: thing, content: <Finished project={project} /> }] : []),
+    ...(build?.models?.length ? [{ name: 'Models', content: <Models id={project.id} models={build.models} /> }] : []),
     { name: 'Work', content: build ? <Work build={build} /> : <p>The CTO is splitting up the work.</p> },
     ...(isReady(project) ? [{ name: 'GitHub', content: <GitHub project={project} /> }] : []),
     { name: 'Spec', content: overview!.content },
@@ -63,6 +64,22 @@ const Unfixed = ({ issues }: Pick<Build, 'issues'>) => (
       </ul>
     </AlertDescription>
   </Alert>
+);
+
+const Models = ({ id, models }: { id: string; models: Model[] }) => (
+  <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+    {models.map((model) => (
+      <li key={model.name} className="flex flex-col border">
+        <a href={modelLink(id, model)} target="_blank" rel="noreferrer" title="Open the picture">
+          <img src={modelLink(id, model)} alt="" className="aspect-square w-full object-cover" />
+        </a>
+        <div className="flex flex-col gap-1 border-t p-3">
+          <h3 className="font-medium first-letter:uppercase">{model.name.replaceAll(/[-_]/g, ' ')}</h3>
+          <p className="text-xs text-muted-foreground">{model.description}</p>
+        </div>
+      </li>
+    ))}
+  </ul>
 );
 
 function InBrowser({ id, kind }: Pick<Project, 'id' | 'kind'>) {

@@ -10,6 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { LiveApp } from './live-app.ts';
+import type { Made } from './models.ts';
 import { AppDidNotStart } from './workshop.ts';
 
 type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
@@ -19,14 +20,20 @@ export type Kit = {
   canEdit?: boolean;
   run?: Run;
   app?: LiveApp;
+  /** Builds the 3D model with this name from its recipe. */
+  model?: (name: string) => Promise<Made>;
 };
 
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 const EDIT_TOOLS = ['Write', 'Edit'];
 
-export function toolsFor({ folder, canEdit, run, app }: Kit): Partial<Options> {
+export function toolsFor({ folder, canEdit, run, app, model }: Kit): Partial<Options> {
   const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
-  const custom = [...(run ? [runTool(run)] : []), ...(app ? [tryAppTool(app)] : [])];
+  const custom = [
+    ...(run ? [runTool(run)] : []),
+    ...(app ? [tryAppTool(app)] : []),
+    ...(model ? [makeModelTool(model)] : []),
+  ];
   return {
     cwd: folder,
     tools: files,
@@ -103,17 +110,28 @@ const tryAppTool = (app: LiveApp) =>
         ...(sight.errors.length > 0 ? [`Errors:\n${sight.errors.join('\n')}`] : []),
       ];
       return {
-        content: [
-          { type: 'text', text: report.join('\n\n') },
-          ...sight.pictures.map((picture) => ({
-            type: 'image' as const,
-            data: picture.toString('base64'),
-            mimeType: 'image/jpeg',
-          })),
-        ],
+        content: [{ type: 'text', text: report.join('\n\n') }, ...sight.pictures.map(asImage)],
       };
     },
   );
+
+const makeModelTool = (make: NonNullable<Kit['model']>) =>
+  tool(
+    'make_model',
+    'Builds models/<name>.glb from the recipe in models/<name>.json with Blender. Returns its size, ' +
+      'any problems, and pictures from four sides.',
+    { name: z.string().describe('Such as fox') },
+    async ({ name }) => {
+      const { text, sheet } = await make(name);
+      return { content: [{ type: 'text', text }, ...(sheet ? [asImage(sheet)] : [])] };
+    },
+  );
+
+const asImage = (picture: Buffer) => ({
+  type: 'image' as const,
+  data: picture.toString('base64'),
+  mimeType: 'image/jpeg',
+});
 
 /** Refuses any path outside the project folder, even through a link inside it. */
 export function isInside(folder: string, path: string) {

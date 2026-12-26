@@ -1,4 +1,5 @@
-# Godot with only the export templates the factory uses: browser (to play-test) and Windows.
+# Godot with only the export templates the factory uses, browser (to play-test) and Windows, and
+# Blender to make the 3D models.
 FROM debian:trixie-slim AS download
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip
 WORKDIR /download
@@ -10,12 +11,25 @@ RUN curl -fsSLo templates.zip $RELEASE/Godot_v4.8-stable_export_templates.tpz \
  && echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.zip" | sha256sum -c \
  && unzip -q templates.zip 'templates/version.txt' 'templates/web_nothreads_*' 'templates/windows_release_x86_64*'
 
+FROM debian:trixie-slim AS blender
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+WORKDIR /download
+RUN curl -fsSLo blender.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz \
+ && echo "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  blender.tar.xz" | sha256sum -c \
+ && mkdir blender && tar -xf blender.tar.xz -C blender --strip-components 1
+# Graphics card code and translations are never used here.
+RUN rm -rf blender/5.3/scripts/addons_core/cycles/lib blender/5.3/datafiles/locale
+
 FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 libegl1 libgl1 libice6 libsm6 \
+  libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 && rm -rf /var/lib/apt/lists/*
+COPY --from=blender /download/blender /opt/blender
 COPY --from=download /download/godot /usr/local/bin/godot
 COPY --from=download /download/templates /opt/godot-templates
 ENV HOME=/tmp
 RUN mkdir -p /tmp/.local/share/godot/export_templates && ln -s /opt/godot-templates /tmp/.local/share/godot/export_templates/4.8.stable
 COPY godot-game.mjs /usr/local/bin/godot-game
 COPY starter /opt/godot-starter
-RUN chmod +x /usr/local/bin/godot-game
+COPY model-maker /opt/model-maker
+RUN chmod +x /usr/local/bin/godot-game /opt/model-maker/make-model \
+ && ln -s /opt/blender/blender /usr/local/bin/blender && ln -s /opt/model-maker/make-model /usr/local/bin/make-model

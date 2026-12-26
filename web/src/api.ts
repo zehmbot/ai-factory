@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Kind } from '../../server/crews.ts';
-import type { Project, RepoChoice, Settings, Snapshot } from '../../server/project.ts';
+import type { Model, Project, RepoChoice, Settings, Snapshot } from '../../server/project.ts';
 
 /** The live state of the factory. `snapshot` is null until the first update arrives. */
 export function useFactory() {
@@ -41,6 +41,7 @@ export const deleteProject = (id: string) => ask('DELETE', `/projects/${id}`);
 export const playWindowsGame = (id: string) => ask('POST', `/projects/${id}/play-windows-game`);
 export const showWindowsGame = (id: string) => ask('POST', `/projects/${id}/show-windows-game`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;
+export const modelLink = (id: string, { name, pictureAt }: Model) => `/api/projects/${id}/models/${name}?at=${pictureAt}`;
 export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;
 export const saveSettings = (settings: Settings) => ask('PUT', '/settings', settings);
 /** Opens a folder window on this PC. Null means the user closed it. */

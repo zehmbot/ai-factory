@@ -65,7 +65,7 @@ const KINDS: Record<
     rules: `\n\n${GAME_RULES}`,
     owners: {
       gamedev: 'rules, movement, controls, screens and sound',
-      art: 'how it looks and moves: characters, backgrounds, effects',
+      art: 'how it looks and moves: characters, 3D models, backgrounds, effects',
       level: 'levels, difficulty and pacing',
     },
     test: 'Play it for real with the try_app tool: start, do well, lose, restart, pause and mute, with the keyboard and on a phone-sized screen. Play at least one long run that reaches the hardest part. Check that it is fair, that the goal is clear, and that it gets harder at a good pace. Set "cover" once, on the call that shows the game at its best.',

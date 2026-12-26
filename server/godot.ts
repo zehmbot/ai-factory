@@ -2,7 +2,8 @@
 
 import { join } from 'node:path';
 
-export const GODOT_IMAGE = 'ai-factory-godot:4.8';
+/** Godot with Blender. Change the tag whenever docker/godot changes, so everyone gets the new one. */
+export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3';
 export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
 
 export const WINDOWS_BUILDS = join('build', 'windows');
@@ -11,7 +12,9 @@ export const CHOOSING_GODOT = `Choosing an engine for a game:
 - Small 2D games can be plain browser code.
 - For 3D, or when the person wants a Windows game, use Godot 4.8 with the image ${GODOT_IMAGE}. It
   makes a browser version for testing and a Windows game for the person.
-- 3D models are made in code or from simple shapes. No ready-made models are available.`;
+- The Technical Artist makes the 3D models in Blender, in a clean, low-poly style. No ready-made
+  models are available. For a 3D game, give the artist a task for the main models early, right after
+  the first playable version.`;
 
 export const GODOT_RULES = `How Godot games work here:
 - "godot-game new" starts the project in an empty folder, with start.sh, test.sh, export settings
@@ -22,6 +25,11 @@ export const GODOT_RULES = `How Godot games work here:
 - The node in the group "game" has a state() function that returns a Dictionary. That is what
   window.game.state() gives to testers.
 - Godot's coordinates: Y is up, and -Z is forward.
+- 3D models are .glb files in models/, made by the Technical Artist. Load one with
+  preload("res://models/fox.glb").instantiate(). Its front faces +Z, so turn it with
+  look_at(target, Vector3.UP, true). Its fixed parts are a mesh named "body", and each moving piece is a
+  node with its own name and pivot. Animate those pieces in code: walking, breathing, waving, squashing.
+  Leave models/ to the artist.
 - Make it look finished: a sky and fog that set a mood, a warm key light with shadows, a few colours
   that belong together, materials with some variety, and small movements everywhere. Bare grey
   shapes are not finished.

@@ -30,6 +30,9 @@ export type Proposal = {
 export type Issue = { title: string; details: string; owner: DeveloperId };
 export type Task = Issue & { kind: 'feat' | 'fix'; done: boolean };
 
+/** A 3D model the crew made. `name` is its file name, without the ending. */
+export type Model = { name: string; description: string; pictureAt: number };
+
 export type Build = {
   /** The official Docker image the app runs in. */
   image: string;
@@ -42,6 +45,8 @@ export type Build = {
   issues: Issue[];
   /** The file name of the Windows game, for games that have one. */
   windowsGame?: string;
+  /** Only games made with Godot have them. */
+  models?: Model[];
   /** When the latest screenshot was taken. */
   pictureAt: number | null;
 };

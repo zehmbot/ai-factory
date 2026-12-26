@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { CREWS, type Kind, type RoleId } from './crews.ts';
+import { GODOT_IMAGE } from './godot.ts';
 import type { Project, Stop, Worker } from './project.ts';
 
 const MAX_LOG = 40;
@@ -45,6 +46,8 @@ export function upgrade(saved: Project): Project {
   const p = { ...blank, ...saved, workers: { ...blank.workers, ...saved.workers } };
   // Whoever was working when the factory closed starts that job again.
   for (const worker of Object.values(p.workers)) delete worker.pace;
+  // Godot games from before the crew had Blender.
+  if (p.build?.image.startsWith('ai-factory-godot:')) p.build = { ...p.build, image: GODOT_IMAGE };
   if (p.problem && !p.problem.reason) {
     p.problem = { ...p.problem, reason: p.problem.retryAt ? 'plan' : 'other', who: null };
   }

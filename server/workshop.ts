@@ -45,7 +45,7 @@ export class DockerWorkshop implements Workshop {
   async prepare(image: string) {
     await openDocker();
     if ((await command('docker', ['image', 'inspect', image])).ok) return;
-    // Godot has no official image, so the factory builds its own.
+    // Godot and Blender have no official image, so the factory builds its own.
     const get = image === GODOT_IMAGE ? ['build', '--tag', image, GODOT_FILES] : ['pull', image];
     const { ok } = await command('docker', [...get, '--quiet']);
     if (!ok) throw new Trouble(`Docker couldn’t get ${image}. Check the internet, then try again.`);
@@ -104,6 +104,8 @@ export class DockerWorkshop implements Workshop {
   async #ensure({ id, folder, image }: Place) {
     await this.prepare(image);
     const name = nameOf(id);
+    const made = await command('docker', ['inspect', '--format', '{{.Config.Image}}', name]);
+    if (made.ok && made.output !== image) await command('docker', ['rm', '--force', name]);
     if ((await command('docker', ['start', name])).ok) return;
     const settings = [
       ['--name', name],

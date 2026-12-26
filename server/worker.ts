@@ -101,7 +101,7 @@ export const runWorker: RunWorker = async (job) => {
   return answer.data;
 };
 
-type ToolInput = Partial<Record<'query' | 'file_path' | 'purpose' | 'path', string>>;
+type ToolInput = Partial<Record<'query' | 'file_path' | 'purpose' | 'path' | 'name', string>>;
 
 function describe({ message }: SDKAssistantMessage, folder = '') {
   return message.content.flatMap((block) => {
@@ -122,6 +122,8 @@ function describe({ message }: SDKAssistantMessage, folder = '') {
         return [input.purpose || 'Running the code'];
       case 'mcp__workshop__try_app':
         return [`Trying the app${input.path ? ` at ${input.path}` : ''}`];
+      case 'mcp__workshop__make_model':
+        return [`Making a 3D model: ${input.name}`];
       case 'StructuredOutput':
         return ['Writing it up'];
       default:

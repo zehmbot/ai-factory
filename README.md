@@ -19,8 +19,9 @@ Double-click `start.cmd`. You need:
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), where the crew's code runs
 - [Git](https://git-scm.com) and Google Chrome or Microsoft Edge
 
-3D games and Windows games are made with [Godot](https://godotengine.org). The first one takes a few
-extra minutes, because the factory downloads Godot into Docker. Nothing gets installed on your PC.
+3D games and Windows games are made with [Godot](https://godotengine.org), and their 3D models with
+[Blender](https://www.blender.org). The first one takes several extra minutes, because the factory
+downloads both into Docker (about 1 GB). Nothing gets installed on your PC.
 
 A Claude plan sign-in is for your own use, so other people need their own setup.
 
@@ -42,8 +43,9 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 
 ## How it fits together
 
-Everything is TypeScript: Node.js and Hono for the server, React with Tailwind CSS and shadcn/ui for the
-interface, the Claude Agent SDK for the workers, and SQLite for saved projects.
+Everything is TypeScript, except `docker/godot/model-maker/build.py`, because Blender only understands
+Python. The server uses Node.js and Hono, the interface React with Tailwind CSS and shadcn/ui, the
+workers the Claude Agent SDK, and saved projects SQLite.
 
 | Part | Job |
 |---|---|
@@ -59,7 +61,8 @@ interface, the Claude Agent SDK for the workers, and SQLite for saved projects.
 | `server/kit.ts` | The tools a worker gets, and the walls around them |
 | `server/workshop.ts` | Runs the crew's code in Docker |
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
-| `docker/godot/` | Godot in Docker, with a starting point for new games |
+| `server/models.ts` | The recipes 3D models are made from, and the guide the Technical Artist follows |
+| `docker/godot/` | Godot and Blender in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |
 | `server/app.ts` | Local web server |

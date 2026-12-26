@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,6 +7,7 @@ import { BRIEFS } from '../server/briefs.ts';
 import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
 import { GODOT_IMAGE } from '../server/godot.ts';
+import { EXAMPLE } from '../server/models.ts';
 import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
@@ -352,6 +353,51 @@ test('a game gets its own crew, rules and frozen time', async () => {
   expect(jobs.at(-1)!.prompt).toContain('How Godot games work here');
   expect(project().build!.windowsGame).toBe('cave-run.exe');
   expect(() => factory.windowsGameFile(id)).toThrow('no Windows game');
+});
+
+test('the Technical Artist makes 3D models, and only for Godot games', async () => {
+  const { game } = BRIEFS;
+  special.set(game.research.answer, [{ name: 'Fox Run', findings: ['F'], say: 'Hi' }]);
+  special.set(game.spec.answer, [{ summary: 'S', features: ['F'], leftOut: [], say: 'S' }]);
+  special.set(game.buildPlan.answer, [{ stack: STACK, build: ['B'], say: 'P' }]);
+  special.set(game.design.answer, [{ play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' }]);
+  special.set(game.opinion.answer, [
+    { agree: true, say: 'A' },
+    { agree: true, say: 'A' },
+  ]);
+  const tasks = [
+    { title: 'first run', details: 'D', owner: 'gamedev' },
+    { title: 'the fox', details: 'D', owner: 'art' },
+  ];
+  special.set(game.splitWork.answer, [{ image: GODOT_IMAGE, tasks, say: 'Go' }]);
+  special.set(game.test.answer, [{ issues: [], say: 'Fun' }]);
+  special.set(game.review.answer, [{ issues: [], say: 'Clean' }]);
+  const report = { size: [1, 1, 1], triangles: 9, pieces: [], problems: [] };
+  vi.mocked(outside.workshop.run).mockResolvedValue({ ok: true, output: JSON.stringify(report) });
+
+  const canModel: RoleId[] = [];
+  outside.runWorker = async (job) => {
+    const make = job.kit?.model;
+    if (make) {
+      canModel.push(job.role);
+      const { folder } = project();
+      mkdirSync(join(folder!, 'models', 'pictures'), { recursive: true });
+      for (const name of ['fox', 'draft']) writeFileSync(join(folder!, 'models', `${name}.json`), JSON.stringify(EXAMPLE));
+      await Promise.all(['fox', 'draft'].map(make));
+      // The artist threw the draft away again.
+      writeFileSync(join(folder!, 'models', 'fox.glb'), '');
+      expect(job.prompt).toContain('How you make 3D models here');
+    }
+    return fakeWorker(job);
+  };
+  const id = await factory.create('game', 'A fox who runs');
+  await reach('meeting');
+  await factory.approve(id, 1);
+  await reach('demo');
+  expect(canModel).toEqual(['art']);
+  expect(project().build!.models!.map(({ name }) => name)).toEqual(['fox']);
+  expect(factory.modelPicture(id, 'fox')).toContain('fox.jpg');
+  expect(factory.modelPicture(id, '../../secret')).toBeNull();
 });
 
 test('settings apply at once and are remembered', async () => {

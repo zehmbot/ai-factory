@@ -1,0 +1,8 @@
+#!/bin/sh
+# Builds models/<name>.json with Blender and prints a report. The recipe has been checked by the factory.
+set -e
+cd /app/models
+rm -f /tmp/model-report.json
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python /opt/model-maker/build.py -- "$1" >/tmp/blender.log 2>&1 || { tail -n 15 /tmp/blender.log; exit 1; }
+cat /tmp/model-report.json
