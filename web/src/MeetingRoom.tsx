@@ -1,19 +1,14 @@
 import { ArrowUp, Check } from 'lucide-react';
 import { useState } from 'react';
-import type { Seat } from '../../server/crews.ts';
-import { guestsOf, hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
+import { hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
 import { approve, sendMessage } from './api';
 import { appTabs, isReady } from './app-tabs';
-import { drawMeeting, MEETING_HEIGHT } from './art/meeting';
-import { PixelCanvas } from './art/PixelCanvas';
-import { NAMES, SEAT_NAMES, THINGS } from './crew';
+import { NAMES, THINGS } from './crew';
+import { MeetingTable } from './floor/MeetingTable';
 import { PageHeader } from './PageHeader';
 import { specTabs } from './spec-tabs';
 import { Tabs } from './Tabs';
 import { useAction } from './useAction';
-
-/** Seven chairs have to fit above the discussion, without taking the room it needs. */
-const pixelSize = (width: number) => (width > 560 ? 3 : 2);
 
 export function MeetingRoom({ project }: { project: Project }) {
   const { approved, version } = project;
@@ -35,33 +30,11 @@ export function MeetingRoom({ project }: { project: Project }) {
           />
         </section>
         <div className="talk">
-          <Team project={project} />
+          <MeetingTable project={project} />
           <Discussion project={project} />
         </div>
       </div>
     </>
-  );
-}
-
-function Team({ project }: { project: Project }) {
-  const teamIsHere = isMeeting(project);
-  const seats: Seat[] = [...guestsOf(project), 'you'];
-  const answering = project.approved ? 'cto' : 'pm';
-  const speaker = hasUnread(project) ? answering : (project.chat.at(-1)?.who ?? null);
-  return (
-    <div className="frame">
-      <PixelCanvas
-        scale={pixelSize}
-        height={MEETING_HEIGHT}
-        label={teamIsHere ? 'The team around the meeting table' : 'The meeting room, with only you in it'}
-        draw={(r, w, t) => drawMeeting(r, w, t, { seats, teamIsHere, speaker })}
-      />
-      <div className="seats">
-        {seats.map((who) => (
-          <span key={who}>{SEAT_NAMES[who]}</span>
-        ))}
-      </div>
-    </div>
   );
 }
 

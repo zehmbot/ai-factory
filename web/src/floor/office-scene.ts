@@ -1,19 +1,18 @@
 /** The whole office: the room, every corner, the meeting table, and the workers moving about. */
 
 import { CREWS, type Kind, type RoleId } from '../../../server/crews.ts';
-import { DARK_WOOD, FLOOR, GREY, INK, NIGHT, SUN, WHITE, WOOD } from '../art/pixels';
+import { DARK_WOOD, FLOOR, INK, SUN, WHITE, WOOD } from '../art/pixels';
 import type { Mood } from '../crew';
 import { CORNER, drawCorner, plant } from './desks';
 import { Iso, projectFrom } from './iso';
 import { cornerOf, deskSeat, ROOM, TABLE, tableSeat, tableStart, yourSeat, type Spot } from './plan';
+import {
+  CHAIR_HEIGHT, COLORS, drawChair, drawLeftWindows, drawRightWindows, drawRoom, WALL_HEIGHT, WALL_THICKNESS,
+} from './room';
 import { drawWorker } from './worker';
 
-const WALL_HEIGHT = 40;
-const RIM = 4;
+const RIM = WALL_THICKNESS;
 const SLAB = 5;
-const FLOOR_TILE = 19;
-const WINDOW_SPACE = 52;
-const CHAIR = 4;
 const STEP = 5;
 const HOP_LENGTH = 24;
 const HOP_HEIGHT = 11;
@@ -27,15 +26,6 @@ const ORIGIN = { left: ROOM.depth + 2 * RIM, top: WALL_HEIGHT + RIM + 1 };
 /** Where a point in the office lands in the picture. */
 export const projectToPicture = (x: number, y: number, z: number) => projectFrom(ORIGIN, x, y, z);
 
-const COLORS = {
-  tiles: ['#e6dbcb', '#ded1bf'],
-  wall: '#efe5d8',
-  skirting: '#cdbda8',
-  rug: '#cfbfab',
-  busyRug: '#e59a7c',
-  stuckRug: '#e8b3a0',
-};
-const SKY = '#9fd2df';
 const SLEEP = ['###', '..#', '.#.', '#..', '###'];
 const ALARM = ['##', '##', '##', '##', '..', '##'];
 
@@ -73,7 +63,7 @@ export class OfficeScene {
     for (const [i, id] of this.#roles.entries()) this.#drawDesk(id, t + i * 5);
     const marks = this.#roles.flatMap((id, i) => this.#drawWorker(id, t + i * 5));
     const you = yourSeat(this.#kind);
-    drawWorker(iso, 'you', you.x, CHAIR, you.z, { t, facing: 'right', lift: t % 16 < 8 ? 1 : 0 });
+    drawWorker(iso, 'you', you.x, CHAIR_HEIGHT, you.z, { t, facing: 'right', lift: t % 16 < 8 ? 1 : 0 });
     iso.outline();
     for (const { at, rows, color } of marks) iso.mark(at, rows, color);
     return iso.image;
@@ -92,7 +82,7 @@ export class OfficeScene {
     const asleep = mood === 'idle' && !moving;
     const typing = t % 2 ? ([3, 2] as const) : ([2, 3] as const);
     iso.faded = asleep;
-    drawWorker(iso, id, place.x, CHAIR + lift, place.z, {
+    drawWorker(iso, id, place.x, CHAIR_HEIGHT + lift, place.z, {
       t,
       facing: 'left',
       asleep,
@@ -100,7 +90,7 @@ export class OfficeScene {
       arms: busy ? typing : [0, 0],
     });
     iso.faded = false;
-    const head = projectToPicture(place.x + 12, CHAIR + 18, place.z);
+    const head = projectToPicture(place.x + 12, CHAIR_HEIGHT + 18, place.z);
     if (mood === 'stuck') return [{ at: { left: head.left + 2, top: head.top - (t % 8 < 4 ? 8 : 7) }, rows: ALARM, color: '#c23b3b' }];
     if (!asleep) return [];
     const rise = Math.floor(t / 6) % 4;
@@ -139,28 +129,9 @@ export class OfficeScene {
     const iso = this.#iso;
     const { width, depth } = ROOM;
     iso.box(-RIM, -SLAB, -RIM, width + 2 * RIM, SLAB, depth + 2 * RIM, FLOOR);
-    for (let x = 0, i = 0; x < width; x += FLOOR_TILE, i++) {
-      for (let z = 0, k = 0; z < depth; z += FLOOR_TILE, k++) {
-        const [w, d] = [Math.min(FLOOR_TILE, width - x), Math.min(FLOOR_TILE, depth - z)];
-        iso.box(x, -1, z, w, 1, d, COLORS.tiles[(i + k) % 2]!);
-      }
-    }
-    iso.box(-RIM, 0, -RIM, width + RIM, WALL_HEIGHT, RIM, COLORS.wall);
-    iso.box(-RIM, 0, 0, RIM, WALL_HEIGHT, depth, COLORS.wall);
-    iso.box(0, 0, 0, width, 3, 1, COLORS.skirting);
-    iso.box(0, 0, 0, 1, 3, depth, COLORS.skirting);
-    for (let x = 13; x < width; x += WINDOW_SPACE) this.#drawWindow(t, (across, up, w, h, color) => iso.box(x + across, 23 + up, 0, w, h, 1, color));
-    for (let z = 17; z < depth; z += WINDOW_SPACE) this.#drawWindow(t + 9, (across, up, w, h, color) => iso.box(0, 23 + up, z + across, 1, h, w, color));
-  }
-
-  #drawWindow(t: number, draw: (across: number, up: number, w: number, h: number, color: string) => void) {
-    draw(0, 0, 24, 13, WHITE);
-    draw(1, 1, 22, 11, SKY);
-    for (const [x, h, w] of [[2, 6, 5], [8, 3, 4], [14, 7, 6]] as const) {
-      draw(x, 1, w, h, NIGHT);
-      if ((x + Math.floor(t / 25)) % 3) draw(x + 1, h - 1, 2, 1, SUN);
-    }
-    draw(11, 1, 1, 11, WHITE);
+    drawRoom(iso, 0, 0, width, depth);
+    drawRightWindows(iso, t, 13, width, 0);
+    drawLeftWindows(iso, t, 17, depth, 0);
   }
 
   #drawTable() {
@@ -170,14 +141,12 @@ export class OfficeScene {
     iso.box(x - 16, -1, z - 15, length + 24, 1, depth + 22, COLORS.rug);
     for (let i = 0; i < 6; i++) {
       const seat = tableSeat(this.#kind, i);
-      iso.box(seat.x + 2, 0, seat.z, 12, CHAIR, 8, GREY);
-      iso.box(seat.x + 2, CHAIR, seat.z - 2, 12, 8, 2, DARK_WOOD);
+      drawChair(iso, seat.x, seat.z, 'left');
       iso.box(seat.x + 3, 9, z + 4, 7, 1, 5, WHITE);
       iso.box(seat.x + 12, 9, z + 3, 2, 2, 2, i % 2 ? SUN : INK);
     }
     const you = yourSeat(this.#kind);
-    iso.box(you.x, 0, you.z + 2, 8, CHAIR, 12, GREY);
-    iso.box(you.x - 2, CHAIR, you.z + 2, 2, 8, 12, DARK_WOOD);
+    drawChair(iso, you.x, you.z, 'right');
     iso.box(x, 7, z, length, 2, depth, WOOD);
     iso.box(x + 4, 0, z + 2, 3, 7, depth - 4, DARK_WOOD);
     iso.box(x + length - 7, 0, z + 2, 3, 7, depth - 4, DARK_WOOD);

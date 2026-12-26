@@ -18,4 +18,3 @@ export const PURPLE = '#6a539c';
 export const FLOOR = '#5a524b';
 /** The interface's warm beiges, so the rooms belong to the page. */
 export const WALL = '#ece3d6';
-export const MEETING_WALL = '#dfd3c3';

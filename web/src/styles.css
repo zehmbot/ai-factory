@@ -136,6 +136,9 @@ canvas { display: block; image-rendering: pixelated; }
 span.badge { pointer-events: none; }
 .badge.working, .badge.stuck { background: var(--accent); }
 .badge.idle, .badge.away { background: #8d857a; }
+.meeting-table { position: relative; }
+.meeting-table .badge { font-size: 0.75rem; padding: 0.05rem 0.4rem; }
+@media (max-width: 480px) { .meeting-table .badge { font-size: 0.6875rem; padding: 0 0.3rem; } }
 .meeting-badge { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 2px 6px #2d2d2b2e; padding: 0.35rem 0.75rem; }
 .meeting-badge .lucide { color: var(--orange); }
 .bubble { z-index: 2; width: max-content; max-width: 13rem; padding: 0.4rem 0.65rem; border: 2px solid var(--ink); background: #fff; font-size: 0.8125rem; font-weight: 500; line-height: 1.35; translate: -50% -100%; pointer-events: none; }
@@ -153,8 +156,6 @@ span.badge { pointer-events: none; }
 }
 
 /* Meeting room */
-.seats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); color: #fff; font-size: 0.75rem; font-weight: 500; line-height: 1.2; text-align: center; }
-.seats span { padding: 0.45rem 0.1rem; }
 .meeting { display: grid; gap: 2rem 1.1rem; margin-top: 2rem; }
 .talk { display: grid; gap: 2rem; }
 
@@ -273,7 +274,6 @@ dialog::backdrop { background: #2d2d2b80; }
   main { padding-top: 1.25rem; }
   h1 { font-size: 1.875rem; }
 }
-@media (max-width: 480px) { .seats { font-size: 0.6875rem; letter-spacing: -0.045em; } }
 @media (hover: hover) {
   button:hover:not(:disabled), .button:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
   .corner:hover:not(:disabled) { background: none; border-color: transparent; }

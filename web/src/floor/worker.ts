@@ -11,15 +11,14 @@ type Block = (across: number, up: number, front: number, w: number, h: number, d
 
 export type Pose = {
   t: number;
-  /** Which way the worker looks: down to the left, or down to the right. */
-  facing: 'left' | 'right';
+  /** Which way the worker looks: down to the left, down to the right, or away from you. */
+  facing: 'left' | 'right' | 'away';
   lift?: number;
   arms?: readonly [number, number];
   asleep?: boolean;
 };
 
-export const WORKER_WIDTH = 16;
-export const WORKER_DEPTH = 8;
+const WORKER_DEPTH = 8;
 const TOP = 10;
 
 const OUTFITS: Record<Seat, (b: Block, t: number) => void> = {
@@ -110,7 +109,8 @@ export function drawWorker(iso: Iso, who: Seat, x: number, y: number, z: number,
     (raise: number): Block =>
     (across, up, front, w, h, d, color) => {
       if (facing === 'left') iso.box(x + across, y + up + raise, z + front, w, h, d, color);
-      else iso.box(x + front, y + up + raise, z + across, d, h, w, color);
+      else if (facing === 'right') iso.box(x + front, y + up + raise, z + across, d, h, w, color);
+      else iso.box(x + across, y + up + raise, z + WORKER_DEPTH - front - d, w, h, d, color);
     };
   const still = place(0);
   const b = place(lift);
