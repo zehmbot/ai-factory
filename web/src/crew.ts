@@ -47,7 +47,9 @@ export function lookAt(p: Project, id: RoleId): { mood: Mood; doing: string; log
 
 export const needsYou = (p: Project) => isMeeting(p) && !hasUnread(p) && !p.problem;
 
-export function shortStatus(p: Project) {
+export type Status = 'Needs you' | 'Working' | 'Resting' | 'Stuck' | 'Finished';
+
+export function shortStatus(p: Project): Status {
   if (p.problem) return p.problem.retryAt ? 'Resting' : 'Stuck';
   if (needsYou(p)) return 'Needs you';
   return stageOf(p) === 'done' ? 'Finished' : 'Working';

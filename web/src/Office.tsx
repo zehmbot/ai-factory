@@ -1,18 +1,24 @@
-import { useRef, useState } from 'react';
+import { Users, X } from 'lucide-react';
+import { useState } from 'react';
 import { CREWS, type RoleId } from '../../server/crews.ts';
 import type { Project } from '../../server/project.ts';
-import { deleteProject } from './api';
 import { PixelCanvas } from './art/PixelCanvas';
 import { drawRoom, ROOM_HEIGHT } from './art/rooms';
 import { lookAt, NAMES, needsYou } from './crew';
 import { PageHeader } from './PageHeader';
-import { meetingOf, NEW_PROJECT } from './route';
-import { useAction } from './useAction';
+import { meetingOf } from './route';
+
+/** Small enough for the whole crew to fit on one screen. */
+function pixelSize(width: number) {
+  if (width < 185) return 2;
+  return width < 340 ? 3 : 4;
+}
 
 export function Office({ project }: { project: Project }) {
   const [selected, setSelected] = useState<RoleId | null>(null);
   const join = (
     <a className="button" href={meetingOf(project.id)}>
+      <Users />
       Join the meeting
     </a>
   );
@@ -20,14 +26,14 @@ export function Office({ project }: { project: Project }) {
   return (
     <>
       <PageHeader project={project} action={needsYou(project) && join} />
-      <ul className={roles.length % 3 === 0 ? 'rooms by-three' : 'rooms'}>
+      <ul className={`rooms of-${roles.length}`}>
         {roles.map((id, i) => {
           const { mood, doing } = lookAt(project, id);
           return (
             <li key={id}>
               <button type="button" className={`room ${mood}`} onClick={() => setSelected(id)}>
                 <PixelCanvas
-                  scale={(width) => (width < 260 ? 3 : 4)}
+                  scale={pixelSize}
                   height={ROOM_HEIGHT}
                   draw={(r, w, t) => drawRoom(r, w, t + i * 5, id, mood)}
                 />
@@ -40,7 +46,6 @@ export function Office({ project }: { project: Project }) {
           );
         })}
       </ul>
-      <DeleteProject project={project} />
       {selected && <WorkerDialog project={project} id={selected} onClose={() => setSelected(null)} />}
     </>
   );
@@ -54,6 +59,11 @@ function WorkerDialog({ project, id, onClose }: { project: Project; id: RoleId; 
   const { mood, doing, log } = lookAt(project, id);
   return (
     <dialog ref={openOnMount} onClose={onClose} aria-labelledby="worker-name">
+      <form method="dialog" className="close">
+        <button type="submit" className="icon-button" aria-label="Close">
+          <X />
+        </button>
+      </form>
       <PixelCanvas scale={5} height={ROOM_HEIGHT} draw={(r, w, t) => drawRoom(r, w, t, id, mood)} />
       <div className="dialog-body">
         <h2 id="worker-name">{NAMES[id]}</h2>
@@ -69,45 +79,7 @@ function WorkerDialog({ project, id, onClose }: { project: Project; id: RoleId; 
             </ol>
           </>
         )}
-        <form method="dialog">
-          <button type="submit">Close</button>
-        </form>
       </div>
     </dialog>
-  );
-}
-
-function DeleteProject({ project }: { project: Project }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const { busy, error, run } = useAction();
-  const remove = () =>
-    run(async () => {
-      await deleteProject(project.id);
-      location.hash = NEW_PROJECT;
-    });
-  return (
-    <>
-      <button type="button" className="plain" onClick={() => dialog.current?.showModal()}>
-        Delete project
-      </button>
-      <dialog ref={dialog} aria-labelledby="delete-title">
-        <div className="dialog-body">
-          <h2 id="delete-title">Delete {project.name}?</h2>
-          <p>
-            The project disappears from the factory.
-            {project.folder && ' Files already saved on your PC stay there.'}
-          </p>
-          {error && <p className="notice" role="alert">{error}</p>}
-          <div className="actions">
-            <button type="button" disabled={busy} onClick={remove}>
-              Delete
-            </button>
-            <button type="button" className="second" onClick={() => dialog.current?.close()}>
-              Keep it
-            </button>
-          </div>
-        </div>
-      </dialog>
-    </>
   );
 }

@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { CREWS, type Kind } from '../../server/crews.ts';
 import type { RepoChoice } from '../../server/project.ts';
@@ -7,6 +8,7 @@ import { PixelCanvas } from './art/PixelCanvas';
 import { FLOOR, WALL, WHITE } from './art/pixels';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
+import { KIND_ICONS } from './Sidebar';
 import { useAction } from './useAction';
 
 const SPACE_PER_WORKER = 18;
@@ -66,17 +68,21 @@ export function NewProject() {
       </h1>
       <fieldset className="kinds">
         <legend className="unseen">Kind of project</legend>
-        {KINDS.map((option) => (
-          <label key={option.kind}>
-            <input
-              type="radio"
-              name="kind"
-              checked={option.kind === kind}
-              onChange={() => setKind(option.kind)}
-            />
-            {option.label}
-          </label>
-        ))}
+        {KINDS.map((option) => {
+          const Icon = KIND_ICONS[option.kind];
+          return (
+            <label key={option.kind}>
+              <input
+                type="radio"
+                name="kind"
+                checked={option.kind === kind}
+                onChange={() => setKind(option.kind)}
+              />
+              <Icon />
+              {option.label}
+            </label>
+          );
+        })}
       </fieldset>
       <textarea
         id="idea"
@@ -96,6 +102,7 @@ export function NewProject() {
       {error && <p className="notice" role="alert">{error}</p>}
       <button type="submit" disabled={busy || !idea.trim()}>
         {busy ? 'Starting…' : 'Start'}
+        <ArrowRight />
       </button>
     </form>
   );

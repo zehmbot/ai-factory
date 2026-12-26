@@ -38,7 +38,6 @@ export function App() {
       <Sidebar
         projects={projects}
         current={project}
-        inMeeting={route.inMeeting}
         inSettings={inSettings}
         energy={snapshot?.energy ?? null}
       />

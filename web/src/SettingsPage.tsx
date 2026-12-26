@@ -1,3 +1,4 @@
+import { FolderOpen, RotateCcw, Save } from 'lucide-react';
 import { useState } from 'react';
 import { RECOMMENDED_EFFORT, type Effort, type RoleId } from '../../server/crews.ts';
 import { MOST_WORKERS, type Settings } from '../../server/project.ts';
@@ -58,6 +59,7 @@ export function SettingsPage({ saved, canChooseFolder }: { saved: Settings; canC
           />
           {canChooseFolder && (
             <button type="button" className="second" disabled={choosing.busy} onClick={choose}>
+              <FolderOpen />
               {choosing.busy ? 'Choosing…' : 'Choose folder'}
             </button>
           )}
@@ -110,6 +112,7 @@ export function SettingsPage({ saved, canChooseFolder }: { saved: Settings; canC
           </div>
           {WORKERS.some((id) => draft.effort[id] !== RECOMMENDED_EFFORT[id]) && (
             <button type="button" className="second" onClick={() => change({ effort: RECOMMENDED_EFFORT })}>
+              <RotateCcw />
               Use what we recommend
             </button>
           )}
@@ -119,6 +122,7 @@ export function SettingsPage({ saved, canChooseFolder }: { saved: Settings; canC
       {saving.error && <p className="notice" role="alert">{saving.error}</p>}
       <div className="actions">
         <button type="submit" disabled={unchanged || saving.busy}>
+          <Save />
           {saving.busy ? 'Saving…' : 'Save'}
         </button>
         <output>{justSaved && unchanged && 'Saved.'}</output>
