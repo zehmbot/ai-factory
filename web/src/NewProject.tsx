@@ -4,7 +4,7 @@ import type { RepoChoice } from '../../server/project.ts';
 import { createProject } from './api';
 import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
-import { FLOOR, PALE, WHITE } from './art/pixels';
+import { FLOOR, WALL, WHITE } from './art/pixels';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
 import { useAction } from './useAction';
@@ -51,7 +51,7 @@ export function NewProject() {
           height={30}
           label="Your crew, lined up and ready"
           draw={(r, w, t) => {
-            r(0, 0, w, 24, PALE);
+            r(0, 0, w, 24, WALL);
             r(0, 23, w, 1, WHITE);
             r(0, 24, w, 6, FLOOR);
             const left = (w - roles.length * SPACE_PER_WORKER) / 2 + 1;

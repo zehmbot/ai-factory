@@ -1,6 +1,6 @@
 import type { Seat } from '../../../server/crews.ts';
 import { drawClawd } from './clawd';
-import { BLUE, DARK_WOOD, FLOOR, GREY, INK, NIGHT, ORANGE, PALE, SUN, WHITE, WOOD, type Rect } from './pixels';
+import { DARK_WOOD, FLOOR, GREY, INK, MEETING_WALL, NIGHT, ORANGE, PALE, SUN, WHITE, WOOD, type Rect } from './pixels';
 
 export const MEETING_HEIGHT = 74;
 const WIDE_ROOM = 170;
@@ -8,7 +8,7 @@ const WIDE_ROOM = 170;
 export type Meeting = { seats: Seat[]; teamIsHere: boolean; speaker: Seat | null };
 
 export function drawMeeting(r: Rect, w: number, t: number, { seats, teamIsHere, speaker }: Meeting) {
-  r(0, 0, w, 58, BLUE);
+  r(0, 0, w, 58, MEETING_WALL);
   r(0, 56, w, 2, WHITE);
   r(0, 58, w, 16, FLOOR);
   if (w > WIDE_ROOM) {

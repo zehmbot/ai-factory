@@ -2,7 +2,8 @@ import type { RoleId } from '../../../server/crews.ts';
 import type { Mood } from '../crew';
 import { drawClawd } from './clawd';
 import {
-  BLUE, CREAM, DARK_WOOD, FLOOR, GREEN, GREY, INK, NIGHT, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD, type Rect,
+  BLUE, CREAM, DARK_WOOD, FADED, FLOOR, FLOOR_LINE, GREEN, GREY, INK, NIGHT, ORANGE, PALE, PURPLE, RED,
+  SUN, WALL, WARM_WALL, WHITE, WOOD, type Rect,
 } from './pixels';
 
 export const ROOM_HEIGHT = 54;
@@ -103,7 +104,7 @@ function shade(light: number) {
 
 const SCENES: Record<RoleId, Scene> = {
   research: {
-    wall: PALE,
+    wall: WALL,
     x: (w) => w / 2 + 6,
     look: -1,
     arms: (t) => (t % 12 < 4 ? [-3, 0] : [0, 0]),
@@ -121,7 +122,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   pm: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: (w) => w / 2 + 12,
     look: -1,
     arms: (t) => (t % 20 < 6 ? [-3, 0] : [0, 0]),
@@ -140,7 +141,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   cto: {
-    wall: PALE,
+    wall: WALL,
     x: (w) => w / 2 + 9,
     look: -1,
     arms: (t) => (t % 10 < 5 ? [-3, 0] : [-2, 0]),
@@ -160,7 +161,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   design: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: (w) => w / 2 + 5,
     look: -1,
     arms: (t) => [t % 4 < 2 ? -3 : -1, 0],
@@ -181,7 +182,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   front: {
-    wall: PALE,
+    wall: WALL,
     x: centre,
     y: 33,
     arms: typing,
@@ -196,7 +197,7 @@ const SCENES: Record<RoleId, Scene> = {
     inFront: (r, w) => desk(r, w / 2 - 18, 36),
   },
   back: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: centre,
     y: 33,
     arms: typing,
@@ -214,7 +215,7 @@ const SCENES: Record<RoleId, Scene> = {
     inFront: (r, w) => desk(r, w / 2 - 15, 30),
   },
   test: {
-    wall: PALE,
+    wall: WALL,
     x: centre,
     y: 32,
     arms: (t) => (t % 12 < 3 ? [0, -2] : [0, 0]),
@@ -240,7 +241,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   review: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: (w) => w / 2 + 4,
     look: -1,
     arms: () => [-2, 0],
@@ -271,7 +272,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   gamedesign: {
-    wall: PALE,
+    wall: WALL,
     x: centre,
     y: 33,
     arms: (t) => (t % 14 < 5 ? [-3, 0] : [0, -2]),
@@ -295,7 +296,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   level: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: (w) => w / 2 + 9,
     look: -1,
     arms: (t) => (t % 8 < 4 ? [-4, 0] : [-2, 0]),
@@ -314,7 +315,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   art: {
-    wall: PALE,
+    wall: WALL,
     x: (w) => w / 2 + 6,
     look: -1,
     arms: (t) => (t % 6 < 3 ? [-2, 0] : [-1, 0]),
@@ -328,7 +329,7 @@ const SCENES: Record<RoleId, Scene> = {
     },
   },
   gamedev: {
-    wall: CREAM,
+    wall: WARM_WALL,
     x: (w) => w / 2 + 4,
     look: -1,
     arms: typing,
@@ -359,7 +360,7 @@ export function drawRoom(r: Rect, w: number, t: number, who: RoleId, mood: Mood)
   r(0, 0, w, 46, scene.wall);
   r(0, 44, w, 2, WHITE);
   r(0, 46, w, 8, FLOOR);
-  for (let x = 4; x < w; x += 14) r(x, 49, 8, 1, '#5c4954');
+  for (let x = 4; x < w; x += 14) r(x, 49, 8, 1, FLOOR_LINE);
   scene.behind(r, w, sceneTime);
   if (mood !== 'away') {
     const x = Math.floor(scene.x(w));
@@ -372,10 +373,10 @@ export function drawRoom(r: Rect, w: number, t: number, who: RoleId, mood: Mood)
       look: busy ? scene.look : 0,
     });
     if (mood === 'stuck') drawAlert(r, x + 16, y - (t % 8 < 4 ? 16 : 17));
-    if (mood === 'idle') drawSnore(r, x + 14, y - 2, t);
   }
   scene.inFront?.(r, w, sceneTime);
-  if (mood === 'away' || mood === 'idle') r(0, 0, w, ROOM_HEIGHT, mood === 'away' ? '#1d1619a8' : '#1d161966');
+  if (mood === 'away' || mood === 'idle') r(0, 0, w, ROOM_HEIGHT, FADED);
+  if (mood === 'idle') drawSnore(r, Math.floor(scene.x(w)) + 14, (scene.y ?? 38) - 2, t);
 }
 
 function drawAlert(r: Rect, x: number, y: number) {
@@ -386,9 +387,12 @@ function drawAlert(r: Rect, x: number, y: number) {
   r(x - 1, y + 9, 2, 2, INK);
 }
 
-function drawSnore(r: Rect, x: number, y: number, t: number) {
+function drawSnore(r: Rect, left: number, top: number, t: number) {
   const rise = Math.floor(t / 6) % 4;
-  for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [1, 1], [0, 2], [1, 2], [2, 2]] as const) {
-    r(x + rise + dx, y - rise * 2 + dy, 1, 1, WHITE);
-  }
+  const x = left + rise;
+  const y = top - rise * 2 - 1;
+  r(x, y, 4, 1, GREY);
+  r(x + 2, y + 1, 1, 1, GREY);
+  r(x + 1, y + 2, 1, 1, GREY);
+  r(x, y + 3, 4, 1, GREY);
 }
