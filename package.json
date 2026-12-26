@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "vite build --logLevel warn && node server/main.ts",
+    "start": "node server/main.ts",
     "dev": "vite",
     "build": "vite build",
     "check": "tsc --noEmit && oxlint --deny-warnings server web/src tests",

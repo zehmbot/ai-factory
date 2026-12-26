@@ -1,6 +1,6 @@
 /** What the factory knows about one project. Shared by the server and the interface. */
 
-import { CREWS, type DeveloperId, type Kind, type RoleId, type Seat } from './crews.ts';
+import { CREWS, type DeveloperId, type Effort, type Kind, type RoleId, type Seat } from './crews.ts';
 
 export type Stage =
   | 'research'
@@ -86,7 +86,22 @@ export type Project = {
 /** How much of the Claude plan is left, from 0 to 1, in its fullest limit window. */
 export type Energy = { left: number; resetsAt: number | null };
 
-export type Snapshot = { projects: Project[]; energy: Energy | null };
+export const MOST_WORKERS = 4;
+
+export type Settings = {
+  /** Where new projects are saved. Existing projects stay where they are. */
+  workspace: string;
+  workersAtOnce: number;
+  effort: Record<RoleId, Effort>;
+};
+
+export type Snapshot = {
+  projects: Project[];
+  energy: Energy | null;
+  settings: Settings;
+  /** Whether this PC can show a window to pick a folder. */
+  canChooseFolder: boolean;
+};
 
 export function stageOf(p: Project): Stage {
   const { proposal, build } = p;

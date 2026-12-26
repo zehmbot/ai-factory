@@ -10,7 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { toolsFor, type Kit } from './kit.ts';
-import type { RoleId } from './crews.ts';
+import type { Effort, RoleId } from './crews.ts';
 import type { Energy } from './project.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 
@@ -20,25 +20,12 @@ const BUILDING = { minutes: 40, turns: 120 };
 const OPUS = 'claude-opus-5-6';
 const SONNET = 'claude-sonnet-5-6';
 
-type Role = { model: string; effort: 'low' | 'medium' | 'high' };
-
-const ROLES: Record<RoleId, Role> = {
-  research: { model: SONNET, effort: 'low' },
-  pm: { model: SONNET, effort: 'medium' },
-  cto: { model: OPUS, effort: 'high' },
-  design: { model: SONNET, effort: 'medium' },
-  gamedesign: { model: SONNET, effort: 'medium' },
-  front: { model: SONNET, effort: 'medium' },
-  back: { model: SONNET, effort: 'medium' },
-  gamedev: { model: SONNET, effort: 'medium' },
-  art: { model: SONNET, effort: 'medium' },
-  level: { model: SONNET, effort: 'medium' },
-  test: { model: SONNET, effort: 'low' },
-  review: { model: OPUS, effort: 'high' },
-};
+/** Everyone else works with Sonnet. */
+const OPUS_ROLES = new Set<RoleId>(['cto', 'review']);
 
 export type Job<Answer> = {
   role: RoleId;
+  effort: Effort;
   prompt: string;
   answer: z.ZodType<Answer>;
   cwd: string;
@@ -52,7 +39,6 @@ export type Job<Answer> = {
 export type RunWorker = <Answer>(job: Job<Answer>) => Promise<Answer>;
 
 export const runWorker: RunWorker = async (job) => {
-  const { model, effort } = ROLES[job.role];
   const { minutes, turns } = job.kit ? BUILDING : THINKING;
   const searching = job.role === 'research' ? ['WebSearch'] : [];
   const timeout = AbortSignal.timeout(minutes * MINUTE);
@@ -67,8 +53,8 @@ export const runWorker: RunWorker = async (job) => {
       prompt: job.prompt,
       options: {
         systemPrompt: await readFile(join(import.meta.dirname, 'roles', `${job.role}.md`), 'utf8'),
-        model,
-        effort,
+        model: OPUS_ROLES.has(job.role) ? OPUS : SONNET,
+        effort: job.effort,
         cwd: job.cwd,
         tools: searching,
         allowedTools: searching,

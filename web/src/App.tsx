@@ -5,7 +5,8 @@ import { needsYou } from './crew';
 import { MeetingRoom } from './MeetingRoom';
 import { NewProject } from './NewProject';
 import { Office } from './Office';
-import { useRoute } from './route';
+import { SETTINGS, useRoute } from './route';
+import { SettingsPage } from './SettingsPage';
 import { Sidebar } from './Sidebar';
 
 const pickForMe = (projects: Project[]) => projects.find(needsYou) ?? projects[0];
@@ -21,9 +22,13 @@ export function App() {
     document.title = waiting ? `(${waiting}) AI factory` : 'AI factory';
   }, [waiting]);
 
+  const inSettings = `#${route.id}` === SETTINGS;
+
   let page = <NewProject />;
   if (!snapshot) page = <p className="quiet">Opening the factory…</p>;
-  else if (project) {
+  else if (inSettings) {
+    page = <SettingsPage saved={snapshot.settings} canChooseFolder={snapshot.canChooseFolder} />;
+  } else if (project) {
     const Room = route.inMeeting ? MeetingRoom : Office;
     page = <Room key={project.id} project={project} />;
   }
@@ -34,6 +39,7 @@ export function App() {
         projects={projects}
         current={project}
         inMeeting={route.inMeeting}
+        inSettings={inSettings}
         energy={snapshot?.energy ?? null}
       />
       <main>

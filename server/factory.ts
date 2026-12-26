@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { BRIEFS, writePrompt, type Brief } from './briefs.ts';
 import { openAppBrowser } from './browser.ts';
+import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { gitHistory, type History } from './history.ts';
@@ -21,16 +22,17 @@ import {
   type Project,
   type Proposal,
   type RepoChoice,
+  type Settings,
   type Snapshot,
   type Task,
   type Worker,
 } from './project.ts';
 import { newProject, setWorker, specFile, upgrade } from './records.ts';
+import { prepareWorkspace, readSettings, saveSettings } from './settings.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
 import { AppDidNotStart, DockerWorkshop, type Place, type Workshop } from './workshop.ts';
 
-const WORKERS_AT_ONCE = 2;
 const CHECK_ROUNDS = 3;
 const RETRY_WITHOUT_RESET_TIME_S = 15 * 60;
 
@@ -46,9 +48,9 @@ export type Outside = {
   openBrowser: typeof openAppBrowser;
 };
 
-const realOutside = (home: string): Outside => ({
+const realOutside = (data: string): Outside => ({
   runWorker,
-  workshop: new DockerWorkshop(home),
+  workshop: new DockerWorkshop(data),
   history: gitHistory,
   openBrowser: openAppBrowser,
 });
@@ -57,24 +59,28 @@ type Step = (p: Project, signal: AbortSignal) => Promise<void>;
 type Run = { controller: AbortController; done: Promise<void> };
 
 export class Factory {
-  readonly #home: string;
+  readonly #data: string;
   readonly #outside: Outside;
   readonly #db: DatabaseSync;
   readonly #projects = new Map<string, Project>();
   readonly #runs = new Map<string, Run>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
-  readonly #desks = new Desks(WORKERS_AT_ONCE);
+  readonly #desks: Desks;
+  #settings: Settings;
   #energy: Energy | null = null;
   #change = Promise.withResolvers<void>();
 
-  constructor(home: string, outside: Outside = realOutside(home)) {
-    mkdirSync(home, { recursive: true });
-    this.#home = home;
+  /** `data` holds the factory's own files. Projects go to the workspace from the settings. */
+  constructor(data: string, defaultWorkspace: string, outside: Outside = realOutside(data)) {
+    mkdirSync(data, { recursive: true });
+    this.#data = data;
+    this.#settings = readSettings(data, defaultWorkspace);
+    this.#desks = new Desks(this.#settings.workersAtOnce);
     this.#outside = outside;
-    this.#db = new DatabaseSync(join(home, 'factory.db'));
+    this.#db = new DatabaseSync(join(data, 'factory.db'));
     this.#db.exec('create table if not exists project (id text primary key, data text not null)');
-    for (const { data } of this.#db.prepare('select data from project').all()) {
-      const p = upgrade(JSON.parse(String(data)));
+    for (const row of this.#db.prepare('select data from project').all()) {
+      const p = upgrade(JSON.parse(String(row.data)));
       this.#projects.set(p.id, p);
     }
   }
@@ -83,7 +89,7 @@ export class Factory {
 
   snapshot(): Snapshot {
     const projects = [...this.#projects.values()].toSorted((a, b) => b.created - a.created);
-    return { projects, energy: this.#energy };
+    return { projects, energy: this.#energy, settings: this.#settings, canChooseFolder };
   }
 
   /** Settles the next time anything in the snapshot changes. */
@@ -92,6 +98,13 @@ export class Factory {
   }
 
   // What the user can do
+
+  async changeSettings(settings: Settings) {
+    this.#settings = { ...settings, workspace: await prepareWorkspace(settings.workspace) };
+    this.#desks.count = settings.workersAtOnce;
+    saveSettings(this.#data, this.#settings);
+    this.#announce();
+  }
 
   /** Pick up whatever was unfinished when the factory last closed. */
   start() {
@@ -169,7 +182,7 @@ export class Factory {
   }
 
   pictureFile(id: string) {
-    return join(this.#home, '.pictures', `${this.#find(id).id}.jpg`);
+    return join(this.#data, '.pictures', `${this.#find(id).id}.jpg`);
   }
 
   retry(id: string) {
@@ -190,7 +203,7 @@ export class Factory {
     run?.controller.abort();
     await run?.done;
     await this.#outside.workshop.remove(id);
-    await rm(join(this.#home, '.pictures', `${id}.jpg`), { force: true });
+    await rm(join(this.#data, '.pictures', `${id}.jpg`), { force: true });
     this.#db.prepare('delete from project where id = ?').run(id);
     this.#announce();
   }
@@ -412,14 +425,14 @@ export class Factory {
     });
 
   #savePicture(p: Project, picture: Buffer) {
-    mkdirSync(join(this.#home, '.pictures'), { recursive: true });
+    mkdirSync(join(this.#data, '.pictures'), { recursive: true });
     writeFileSync(this.pictureFile(p.id), picture);
     p.build!.pictureAt = Date.now();
     this.#save(p);
   }
 
   async #saveSpec(p: Project) {
-    p.folder ??= this.#newFolder(p.name);
+    p.folder ??= this.#newFolder(await prepareWorkspace(this.#settings.workspace), p.name);
     mkdirSync(p.folder, { recursive: true });
     writeFileSync(join(p.folder, 'SPEC.md'), specFile(p));
     await this.#outside.history.begin(p.folder);
@@ -447,7 +460,8 @@ export class Factory {
           role,
           prompt: writePrompt(p, task),
           answer,
-          cwd: this.#home,
+          cwd: this.#data,
+          effort: this.#settings.effort[role],
           kit,
           signal,
           onActivity: (text) => show('working', text),
@@ -510,10 +524,10 @@ export class Factory {
     this.#change = Promise.withResolvers();
   }
 
-  #newFolder(name: string) {
+  #newFolder(workspace: string, name: string) {
     const slug = name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '') || 'project';
-    let folder = join(this.#home, slug);
-    for (let n = 2; existsSync(folder); n++) folder = join(this.#home, `${slug}-${n}`);
+    let folder = join(workspace, slug);
+    for (let n = 2; existsSync(folder); n++) folder = join(workspace, `${slug}-${n}`);
     return folder;
   }
 }

@@ -46,3 +46,21 @@ export const CREWS: Record<Kind, Crew> = {
     host: 'gamedesign',
   },
 };
+
+export type Effort = 'low' | 'medium' | 'high';
+
+/** Judgement calls get the most thought, and routine work the least, to spare the Claude plan. */
+export const RECOMMENDED_EFFORT: Record<RoleId, Effort> = {
+  research: 'low',
+  pm: 'medium',
+  cto: 'high',
+  design: 'medium',
+  gamedesign: 'medium',
+  front: 'medium',
+  back: 'medium',
+  gamedev: 'medium',
+  art: 'medium',
+  level: 'medium',
+  test: 'low',
+  review: 'high',
+};

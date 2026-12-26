@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BRIEFS } from '../server/briefs.ts';
-import type { RoleId } from '../server/crews.ts';
+import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
 import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
@@ -17,7 +17,7 @@ const issue = (title: string): Issue => ({ title, details: 'D', owner: 'back' })
 
 let home: string;
 let factory: Factory;
-let jobs: { role: RoleId; prompt: string }[];
+let jobs: { role: RoleId; effort: Effort; prompt: string }[];
 let failures: Partial<Record<RoleId, Error>>;
 let frozen: RoleId | null;
 /** Answers for one test, handed out in order before the usual ones. */
@@ -45,7 +45,7 @@ const usual = () =>
   ]);
 
 const fakeWorker: RunWorker = async <Answer>(job: Parameters<RunWorker>[0]) => {
-  jobs.push({ role: job.role, prompt: job.prompt });
+  jobs.push({ role: job.role, effort: job.effort, prompt: job.prompt });
   job.onEnergy({ left: 0.8, resetsAt: null });
   job.onActivity('Thinking it through');
   await sleep(job.role === frozen ? 60_000 : 1, undefined, { signal: job.signal });
@@ -97,7 +97,7 @@ beforeEach(() => {
       close: async () => {},
     })),
   };
-  factory = new Factory(home, outside);
+  factory = new Factory(home, home, outside);
 });
 
 afterEach(() => factory.stop());
@@ -245,7 +245,7 @@ test('unfinished work continues after a restart', async () => {
   await factory.stop();
 
   frozen = null;
-  factory = new Factory(home, outside);
+  factory = new Factory(home, home, outside);
   factory.start();
   await reach('meeting');
   expect(project()).toMatchObject({ id, problem: null });
@@ -301,4 +301,37 @@ test('a game gets its own crew, rules and frozen time', async () => {
   expect(outside.openBrowser).toHaveBeenCalledWith(expect.any(String), { frozen: true });
   expect(jobs.map((job) => job.role)).not.toContain('front');
   expect(jobs[0]!.prompt).toContain('browser game');
+});
+
+test('settings apply at once and are remembered', async () => {
+  const { settings } = factory.snapshot();
+  const workspace = join(home, '文档', 'My projects');
+  const effort = { ...settings.effort, research: 'high' } as const;
+  await factory.changeSettings({ workspace, workersAtOnce: 1, effort });
+
+  frozen = 'cto';
+  await factory.create('web', 'An idea');
+  await vi.waitFor(() => expect(timesAsked('cto')).toBe(1));
+  expect(jobs[0]).toMatchObject({ role: 'research', effort: 'high' });
+  expect(timesAsked('design')).toBe(0);
+  await factory.changeSettings({ workspace, workersAtOnce: 2, effort });
+  await vi.waitFor(() => expect(timesAsked('design')).toBe(1));
+
+  await factory.stop();
+  frozen = null;
+  factory = new Factory(home, home, outside);
+  expect(factory.snapshot().settings).toEqual({ workspace, workersAtOnce: 2, effort });
+  factory.start();
+  await reach('meeting');
+  await factory.approve(project().id, 1);
+  expect(project().folder).toBe(join(workspace, 'barber-book'));
+});
+
+test('a projects folder that cannot be used is refused', async () => {
+  const { settings } = factory.snapshot();
+  const use = (workspace: string) => factory.changeSettings({ ...settings, workspace });
+  await expect(use('just-a-name')).rejects.toThrow('full path');
+  writeFileSync(join(home, 'file.txt'), '');
+  await expect(use(join(home, 'file.txt'))).rejects.toThrow('can’t save');
+  expect(factory.snapshot().settings).toEqual(settings);
 });

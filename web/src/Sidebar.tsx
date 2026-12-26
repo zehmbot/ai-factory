@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import type { Energy, Project } from '../../server/project.ts';
 import { clock, needsYou, shortStatus } from './crew';
-import { meetingOf, NEW_PROJECT, officeOf } from './route';
+import { meetingOf, NEW_PROJECT, officeOf, SETTINGS } from './route';
 
 type Props = {
   projects: Project[];
   current: Project | undefined;
   inMeeting: boolean;
+  inSettings: boolean;
   energy: Energy | null;
 };
 
@@ -47,7 +48,7 @@ const Brand = () => (
   </span>
 );
 
-function Contents({ projects, current, inMeeting, energy }: Props) {
+function Contents({ projects, current, inMeeting, inSettings, energy }: Props) {
   return (
     <>
       <Brand />
@@ -70,6 +71,9 @@ function Contents({ projects, current, inMeeting, energy }: Props) {
           ))}
         </ul>
       </nav>
+      <a className="settings-link" href={SETTINGS} aria-current={inSettings ? 'page' : undefined}>
+        Settings
+      </a>
       {energy && <EnergyBar {...energy} />}
     </>
   );

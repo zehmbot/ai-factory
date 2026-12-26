@@ -64,6 +64,8 @@ aside.sidebar { position: sticky; top: 0; height: 100dvh; }
 .sidebar .open { background: var(--ink-soft); }
 .places { padding: 0 0.5rem 0.5rem; }
 .sidebar .places a[aria-current] { background: var(--orange); color: var(--ink); font-weight: 600; }
+.settings-link { color: inherit; text-decoration: none; display: flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 0.75rem; font-weight: 600; }
+.settings-link[aria-current] { background: var(--orange); color: var(--ink); }
 .energy { display: grid; gap: 0.35rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .energy meter { appearance: none; width: 100%; height: 0.75rem; border: 0; background: var(--ink-soft); }
 .energy ::-webkit-meter-bar { height: 100%; border: 0; border-radius: 0; background: var(--ink-soft); }
@@ -145,12 +147,22 @@ summary { cursor: pointer; font-weight: 650; padding-block: 0.6rem; }
 .field select { min-height: 2.75rem; }
 .field-group { display: grid; gap: 0.75rem; width: 100%; }
 
+/* Settings */
+.settings { display: grid; gap: 0.75rem; max-width: 44rem; }
+.settings h1 { margin-bottom: 0.75rem; }
+.settings fieldset { margin: 0; }
+.settings legend, .settings h2 { float: left; width: 100%; padding: 0; font: 600 1.625rem/1.1 var(--pixel); }
+.settings legend + * { clear: both; }
+.folder { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.folder input { flex: 1 1 16rem; }
+.efforts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem 1rem; padding-block: 0.25rem 0.5rem; }
+
 /* Dialogs */
 dialog { border: 4px solid var(--ink); padding: 0; width: min(30rem, calc(100vw - 2rem)); color: var(--ink); background: #fff; }
 dialog::backdrop { background: #1d1619b8; }
 .dialog-body { padding: 1.25rem; display: grid; gap: 0.75rem; }
 .log { display: grid; gap: 0.35rem; max-height: 14rem; overflow-y: auto; overflow-wrap: anywhere; }
-.actions { display: flex; gap: 0.75rem; }
+.actions { display: flex; gap: 0.75rem; align-items: center; }
 
 @media (max-width: 800px) {
   .app { display: block; }
@@ -168,5 +180,6 @@ dialog::backdrop { background: #1d1619b8; }
   button.plain:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
   .sidebar .button:hover { background: var(--orange-light); }
   .sidebar nav a:hover:not([aria-current='page']) { background: var(--ink-soft); }
+  .settings-link:hover:not([aria-current]) { background: var(--ink-soft); }
   .room:hover:not(:disabled) { background: var(--pale); }
 }

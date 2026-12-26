@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Kind } from '../../server/crews.ts';
-import type { Project, RepoChoice, Snapshot } from '../../server/project.ts';
+import type { Project, RepoChoice, Settings, Snapshot } from '../../server/project.ts';
 
 /** The live state of the factory. `snapshot` is null until the first update arrives. */
 export function useFactory() {
@@ -16,8 +16,8 @@ export function useFactory() {
   return { snapshot, online };
 }
 
-async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
-  const response = await fetch(`/api/projects${path}`, {
+async function ask(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: object) {
+  const response = await fetch(`/api${path}`, {
     method,
     headers: body && { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
@@ -30,13 +30,17 @@ async function ask(method: 'POST' | 'DELETE', path: string, body?: object) {
 }
 
 export const createProject = async (kind: Kind, text: string, repo?: RepoChoice) =>
-  ((await (await ask('POST', '', { kind, text, repo })).json()) as { id: string }).id;
-export const sendMessage = (id: string, text: string) => ask('POST', `/${id}/messages`, { text });
-export const approve = (p: Project) => ask('POST', `/${p.id}/approve`, { version: p.version });
-export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/${id}/repo`, repo);
+  ((await (await ask('POST', '/projects', { kind, text, repo })).json()) as { id: string }).id;
+export const sendMessage = (id: string, text: string) => ask('POST', `/projects/${id}/messages`, { text });
+export const approve = (p: Project) => ask('POST', `/projects/${p.id}/approve`, { version: p.version });
+export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/projects/${id}/repo`, repo);
 export const githubAccounts = async () =>
   (await (await fetch('/api/github-accounts')).json()) as string[];
-export const retry = (id: string) => ask('POST', `/${id}/retry`);
-export const deleteProject = (id: string) => ask('DELETE', `/${id}`);
+export const retry = (id: string) => ask('POST', `/projects/${id}/retry`);
+export const deleteProject = (id: string) => ask('DELETE', `/projects/${id}`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;
 export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;
+export const saveSettings = (settings: Settings) => ask('PUT', '/settings', settings);
+/** Opens a folder window on this PC. Null means the user closed it. */
+export const chooseFolder = async () =>
+  ((await (await ask('POST', '/choose-folder')).json()) as { folder: string | null }).folder;

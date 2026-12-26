@@ -23,9 +23,11 @@ A Claude plan sign-in is for your own use, so other people need their own setup.
 
 ## Where things are saved
 
-Everything is in `ai-factory-projects` in your user folder. Each app has its own folder, and its
-history is in `.history`. To get a normal copy with its history, run
-`git clone ai-factory-projects/.history/<app>.git`.
+Projects go to `ai-factory-projects` in your user folder, or to the folder you choose in Settings.
+Each project has its own folder, and its history is in `.history` next to it. To get a normal copy
+with its history, run `git clone .history/<project>.git`.
+
+The factory's own files, such as your settings, are in `.ai-factory` in your user folder.
 
 ## Safety
 
@@ -47,6 +49,7 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 | `server/records.ts` | Creates and upgrades saved projects, and writes `SPEC.md` |
 | `server/briefs.ts` | What each worker is asked, and the shape of the answer |
 | `server/worker.ts` | Runs one worker with its own model and effort |
+| `server/settings.ts` | What you can change on the Settings page |
 | `server/kit.ts` | The tools a worker gets, and the walls around them |
 | `server/workshop.ts` | Runs the crew's code in Docker |
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |

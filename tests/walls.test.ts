@@ -12,7 +12,7 @@ import { isInside } from '../server/kit.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'walls-'));
 const folder = join(home, 'shop');
-const factory = new Factory(home);
+const factory = new Factory(home, home);
 
 beforeAll(() => {
   mkdirSync(join(folder, 'src'), { recursive: true });

@@ -7,7 +7,9 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
+import { chooseFolder } from './choose-folder.ts';
 import { NoSuchProject, NotNow, type Factory } from './factory.ts';
+import { SettingsInput } from './settings.ts';
 import { Trouble } from './trouble.ts';
 
 /** Not 127.0.0.1: apps the crew builds open there, and must not share the factory's cookie. */
@@ -32,7 +34,7 @@ class BadRequest extends Error {}
 
 async function read<T>(c: Context, schema: z.ZodType<T>) {
   const body = schema.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) throw new BadRequest('Write something first, up to 5,000 characters.');
+  if (!body.success) throw new BadRequest('Something is missing or too long. Check it, then try again.');
   return body.data;
 }
 
@@ -87,6 +89,14 @@ export function createApp(factory: Factory, key: string) {
       }
       /* oxlint-enable no-await-in-loop */
     }),
+  );
+
+  app.put('/api/settings', async (c) => {
+    await factory.changeSettings(await read(c, SettingsInput));
+    return c.body(null, 204);
+  });
+  app.post('/api/choose-folder', async (c) =>
+    c.json({ folder: await chooseFolder(factory.snapshot().settings.workspace) }),
   );
 
   app.post('/api/projects', async (c) => {

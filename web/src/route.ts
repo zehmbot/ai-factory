@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
-/** `#new`, `#<project>` for its office, or `#<project>/meeting`. Empty means "pick for me". */
+/** `#new`, `#settings`, `#<project>` for its office, or `#<project>/meeting`. Empty means "pick for me". */
 export const NEW_PROJECT = '#new';
+export const SETTINGS = '#settings';
 export const officeOf = (id: string) => `#${id}`;
 export const meetingOf = (id: string) => `#${id}/meeting`;
 
