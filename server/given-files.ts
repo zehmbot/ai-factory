@@ -2,7 +2,7 @@
 
 import { existsSync } from 'node:fs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { extname, join, relative } from 'node:path';
 import { isInside } from './kit.ts';
 import type { GivenFile } from './project.ts';
 import { Trouble } from './trouble.ts';
@@ -65,10 +65,13 @@ export async function keepFile(home: string, name: string, bytes: Buffer, others
   return { name: ownName, kind: type.kind };
 }
 
+const LEFT_BEHIND = new Set([`sample/${GIVEN}`, 'sample/.godot', 'sample/build', 'sample/node_modules']);
+
 /** Files wait next to the factory's own until the project has a folder. */
 export async function moveFiles(from: string, home: string) {
   if (!existsSync(from)) return;
-  await cp(from, home, { recursive: true });
+  const filter = (path: string) => !LEFT_BEHIND.has(relative(from, path).replaceAll('\\', '/'));
+  await cp(from, home, { recursive: true, filter });
   await rm(from, { recursive: true, force: true });
 }
 

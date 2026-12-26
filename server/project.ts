@@ -69,6 +69,7 @@ export type JobName =
   | 'plan'
   | 'design'
   | 'opinion'
+  | 'sample'
   | 'settle'
   | 'reply'
   | 'split'
@@ -124,6 +125,15 @@ export function accountFor({ url, account }: RepoChoice, accounts: string[]) {
   return account ?? accounts.find((name) => name.toLowerCase() === owner) ?? accounts[0] ?? null;
 }
 
+/** A small scene that shows the art style before the game is built. */
+export type Sample = {
+  status: 'working' | 'ready' | 'failed';
+  /** When the last finished picture was made. */
+  pictureAt: number | null;
+  /** Why the last try failed. */
+  problem?: string;
+};
+
 /** A file the user gave the team. */
 export type GivenFile = { name: string; kind: 'picture' | 'model' | 'sound' | 'font' };
 
@@ -147,6 +157,8 @@ export type Project = {
   shipped: boolean;
   repo: (RepoChoice & { pushed: boolean }) | null;
   files: GivenFile[];
+  /** Games only. */
+  sample: Sample | null;
   /** `files` are the names of files that came with the message. */
   chat: { who: Seat; text: string; files?: string[] }[];
   /** How many chat messages the team has already read. */
@@ -165,6 +177,8 @@ export type Settings = {
   /** Where new projects are saved. Existing projects stay where they are. */
   workspace: string;
   workersAtOnce: number;
+  /** Whether games get a sample picture by themselves. */
+  samples: boolean;
   effort: Record<RoleId, Effort>;
 };
 
@@ -193,11 +207,13 @@ export const hasUnread = ({ chat, answered }: Project) =>
   chat.slice(answered).some((message) => message.who === 'you');
 
 /** Who sits around the table when this project next has a meeting. */
-export function guestsOf({ kind, approved }: Project): RoleId[] {
+export function guestsOf({ kind, approved, sample }: Project): RoleId[] {
   const { host, designer, advisers } = CREWS[kind];
-  return approved
+  const guests: RoleId[] = approved
     ? [host, 'cto', ...advisers, 'test', 'review']
     : ['research', 'pm', 'cto', designer, ...advisers];
+  // The artist makes the sample at their own desk.
+  return sample?.status === 'working' ? guests.filter((id) => id !== 'art') : guests;
 }
 
 /** The team is waiting in the meeting room. */

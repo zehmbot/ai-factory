@@ -33,6 +33,7 @@ import {
   type Worker,
 } from './project.ts';
 import { newProject, setWorker, specFile, stopWorker, upgrade } from './records.ts';
+import { SAMPLE_PICTURE, Samples } from './samples.ts';
 import { prepareWorkspace, readSettings, saveSettings } from './settings.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
@@ -72,6 +73,7 @@ export class Factory {
   readonly #timers = new Map<string, NodeJS.Timeout>();
   readonly #desks: Desks;
   readonly #paces: Paces;
+  readonly #samples: Samples;
   #settings: Settings;
   #energy: Energy | null = null;
   #change = Promise.withResolvers<void>();
@@ -86,6 +88,13 @@ export class Factory {
     this.#db = new DatabaseSync(join(data, 'factory.db'));
     this.#db.exec('create table if not exists project (id text primary key, data text not null)');
     this.#paces = new Paces(this.#db);
+    this.#samples = new Samples({
+      outside,
+      homeOf: this.#filesHome,
+      work: (p, brief, signal, kit) => this.#work(p, 'art', 'Making a sample picture', brief, signal, kit),
+      finish: (p, say) => this.#finish(p, 'art', say, 'Finished the sample picture'),
+      save: (p) => this.#save(p),
+    });
     for (const row of this.#db.prepare('select data from project').all()) {
       const p = upgrade(JSON.parse(String(row.data)));
       this.#projects.set(p.id, p);
@@ -125,6 +134,7 @@ export class Factory {
     for (const timer of this.#timers.values()) clearTimeout(timer);
     for (const { controller } of this.#runs.values()) controller.abort();
     await Promise.all([...this.#runs.values()].map((run) => run.done));
+    await this.#samples.stopAll();
     await this.#outside.workshop.close();
     this.#db.close();
   }
@@ -146,6 +156,19 @@ export class Factory {
     p.files.push(file);
     this.#save(p);
     return file.name;
+  }
+
+  /** Makes the sample picture for the meeting, now or once more. */
+  async makeSample(id: string) {
+    const p = this.#find(id);
+    if (p.kind !== 'game' || stageOf(p) !== 'meeting') throw new NotNow('There is nothing to make a sample of now.');
+    await this.#samples.start(p);
+  }
+
+  samplePicture(id: string) {
+    const p = this.#find(id);
+    const home = this.#filesHome(p);
+    return p.sample?.pictureAt && isInside(home, SAMPLE_PICTURE) ? join(home, SAMPLE_PICTURE) : null;
   }
 
   givenFile(id: string, name: string) {
@@ -173,6 +196,7 @@ export class Factory {
     if (version !== p.version) {
       throw new NotNow('The spec just changed. Have another look before you approve it.');
     }
+    await this.#samples.stop(p);
     if (stage === 'meeting') await this.#saveSpec(p);
     else p.shipped = true;
     this.#save(p);
@@ -240,12 +264,13 @@ export class Factory {
 
   /** Forget the project. Files already saved in its folder stay on the PC. */
   async delete(id: string) {
-    this.#find(id);
+    const p = this.#find(id);
     this.#projects.delete(id);
     clearTimeout(this.#timers.get(id));
     const run = this.#runs.get(id);
     run?.controller.abort();
     await run?.done;
+    await this.#samples.stop(p);
     await this.#outside.workshop.remove(id);
     await rm(join(this.#data, '.pictures', `${id}.jpg`), { force: true });
     await rm(this.#waitingFiles(id), { recursive: true, force: true });
@@ -261,9 +286,17 @@ export class Factory {
     const done = this.#advance(p, controller.signal).finally(() => {
       this.#runs.delete(p.id);
       const somethingNew = !p.problem && this.#nextSteps(p).length > 0;
-      if (somethingNew && !controller.signal.aborted) this.#wake(p);
+      if (controller.signal.aborted) return;
+      if (somethingNew) this.#wake(p);
+      else this.#offerSample(p);
     });
     this.#runs.set(p.id, { controller, done });
+  }
+
+  /** Specs from before the crew talked about styles don't get one by themselves. */
+  #offerSample(p: Project) {
+    const isNew = p.kind === 'game' && stageOf(p) === 'meeting' && p.proposal!.style && !p.sample;
+    if (isNew && !p.problem && this.#settings.samples) void this.#samples.start(p);
   }
 
   async #advance(p: Project, signal: AbortSignal) {
@@ -362,6 +395,7 @@ export class Factory {
     }
     p.answered = read;
     this.#finish(p, 'pm', answer.reply, 'Answered you');
+    if (answer.newSample && p.sample) await this.#samples.start(p);
   };
 
   readonly #splitWork: Step = async (p, signal) => {
@@ -487,9 +521,9 @@ export class Factory {
 
   readonly #filesHome = ({ id, folder }: Project) => folder ?? this.#waitingFiles(id);
 
-  /** Lets people who only talk see the files the user gave. */
+  /** Lets people who only talk see the files the user gave, and the sample. */
   readonly #filesKit = (p: Project): Kit | undefined =>
-    p.files.length > 0 ? { folder: this.#filesHome(p) } : undefined;
+    p.files.length > 0 || p.sample?.pictureAt ? { folder: this.#filesHome(p) } : undefined;
 
   readonly #readingKit = (p: Project): Kit => ({ folder: p.folder! });
 
@@ -527,7 +561,7 @@ export class Factory {
     p: Project,
     role: RoleId,
     doing: string,
-    { name, task, answer }: Brief<Answer>,
+    { name, task, answer, limits }: Brief<Answer>,
     signal: AbortSignal,
     kit?: Kit,
   ) {
@@ -548,6 +582,7 @@ export class Factory {
           answer,
           cwd: this.#data,
           effort,
+          limits,
           kit,
           signal,
           onActivity: (text) => show('working', text),
@@ -557,7 +592,8 @@ export class Factory {
           },
         });
       } catch (error) {
-        if (!signal.aborted) {
+        // The rest of the project goes on without a sample.
+        if (!signal.aborted && name !== 'sample') {
           stopWorker(p, role, stopOf(error));
           this.#save(p);
         }
@@ -579,7 +615,8 @@ export class Factory {
     const { roles } = CREWS[p.kind];
     // Some work, such as getting Docker ready, happens outside a worker's own job.
     for (const id of roles) {
-      if (p.workers[id].status === 'working') stopWorker(p, id, stopOf(error));
+      const isSampling = id === 'art' && p.sample?.status === 'working';
+      if (p.workers[id].status === 'working' && !isSampling) stopWorker(p, id, stopOf(error));
     }
     const stopped = roles.filter((id) => p.workers[id].stop);
     // Something the user must solve matters more than a limit that ends by itself.

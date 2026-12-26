@@ -13,6 +13,7 @@ const roles = Object.keys(RECOMMENDED_EFFORT) as [RoleId, ...RoleId[]];
 export const SettingsInput = z.object({
   workspace: z.string().trim().min(1),
   workersAtOnce: z.int().min(1).max(MOST_WORKERS),
+  samples: z.boolean(),
   effort: z.record(z.enum(roles), z.enum(['low', 'medium', 'high'])),
 });
 
@@ -20,7 +21,12 @@ const fileIn = (data: string) => join(data, 'settings.json');
 
 /** Anything missing or damaged falls back to what the factory recommends. */
 export function readSettings(data: string, workspace: string): Settings {
-  const recommended: Settings = { workspace, workersAtOnce: 2, effort: RECOMMENDED_EFFORT };
+  const recommended: Settings = {
+    workspace,
+    workersAtOnce: 2,
+    samples: true,
+    effort: RECOMMENDED_EFFORT,
+  };
   try {
     const saved = JSON.parse(readFileSync(fileIn(data), 'utf8')) as Partial<Settings>;
     const effort = { ...recommended.effort, ...saved.effort };

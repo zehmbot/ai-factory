@@ -4,9 +4,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
 import { RECOMMENDED_EFFORT, type Effort, type RoleId } from '../../server/crews.ts';
 import { MOST_WORKERS, type Settings } from '../../server/project.ts';
 import { chooseFolder, saveSettings } from './api';
@@ -134,6 +135,19 @@ export function SettingsPage({ saved, canChooseFolder }: { saved: Settings; canC
                 ))}
               </NativeSelect>
               <FieldDescription>More is faster, but uses up your Claude plan sooner.</FieldDescription>
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="samples">Make a sample picture for every game</FieldLabel>
+                <FieldDescription>
+                  You see the art style before the game is built. When this is off, you can still ask for one.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="samples"
+                checked={draft.samples}
+                onCheckedChange={(samples) => change({ samples })}
+              />
             </Field>
             <Accordion>
               <AccordionItem>

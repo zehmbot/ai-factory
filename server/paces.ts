@@ -8,13 +8,14 @@ const RECENT = 12;
 /** With fewer finished jobs than this, the first guesses still count. */
 const ENOUGH = 5;
 
-/** Seconds, measured while the first apps and games were built. */
+/** Seconds, measured while the first apps and games were built. Only the sample is a plain guess. */
 const USUAL = {
   research: [13, 14, 15],
   spec: [4, 4, 5],
   plan: [6, 9, 13],
   design: [4, 8, 8],
   opinion: [4, 5, 5],
+  sample: [120, 180, 240, 360],
   settle: [6, 9, 13],
   reply: [5, 8, 12],
   split: [31, 44],

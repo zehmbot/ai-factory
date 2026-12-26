@@ -37,6 +37,8 @@ export const sendMessage = (id: string, text: string, files: string[] = []) =>
 /** Returns the name the file got in the project. */
 export const addFile = async (id: string, file: File) =>
   ((await (await ask('POST', `/projects/${id}/files?name=${encodeURIComponent(file.name)}`, file)).json()) as { name: string }).name;
+export const makeSample = (id: string) => ask('POST', `/projects/${id}/sample`);
+export const sampleLink = (id: string, at: number) => `/api/projects/${id}/sample?at=${at}`;
 export const givenLink = (id: string, name: string) => `/api/projects/${id}/files/${name}`;
 export const approve = (p: Project) => ask('POST', `/projects/${p.id}/approve`, { version: p.version });
 export const connectRepo = (id: string, repo: RepoChoice) => ask('POST', `/projects/${id}/repo`, repo);

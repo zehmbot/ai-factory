@@ -33,6 +33,7 @@ export const newProject = (kind: Kind, idea: string, style: string | null = null
   shipped: false,
   repo: null,
   files: [],
+  sample: null,
   chat: [],
   answered: 0,
   workers: newWorkers(),
@@ -48,6 +49,8 @@ export function upgrade(saved: Project): Project {
   const p = { ...blank, ...saved, workers: { ...blank.workers, ...saved.workers } };
   // Whoever was working when the factory closed starts that job again.
   for (const worker of Object.values(p.workers)) delete worker.pace;
+  // A sample that was being made is made again, unless there is an older one to show.
+  if (p.sample?.status === 'working') p.sample = p.sample.pictureAt ? { ...p.sample, status: 'ready' } : null;
   // Godot games from before the crew had Blender.
   if (p.build?.image.startsWith('ai-factory-godot:')) p.build = { ...p.build, image: GODOT_IMAGE };
   if (p.problem && !p.problem.reason) {

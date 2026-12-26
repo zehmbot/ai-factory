@@ -6,6 +6,7 @@ import { hasUnread, stageOf, type Project, type Style } from '../../server/proje
 import { sendMessage } from './api';
 import { ErrorText } from './ErrorText';
 import { chooseFiles } from './files';
+import { SamplePicture } from './SamplePicture';
 import { StylePicker } from './StylePicker';
 import { useAction } from './useAction';
 
@@ -39,6 +40,7 @@ export function StyleCard({ project, style }: { project: Project; style: Style }
           {isStrong && chosenBy === 'team' ? 'Our choice' : PROMISES[fit]}
         </Badge>
       </div>
+      <SamplePicture project={project} />
       <p className="leading-relaxed">{why}</p>
       {!isStrong && closest && (
         <p className="leading-relaxed">

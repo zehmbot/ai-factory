@@ -209,6 +209,88 @@ test('the team sees your files in the meeting, and builds with them', async () =
   expect(existsSync(join(folder!, 'given', 'cat-2.png'))).toBe(true);
 });
 
+const NEON = { wanted: 'Neon', chosenBy: 'team', fit: 'strong', why: 'It glows.', closest: '' };
+const planNeonGame = () => planGame('Glow', { play: ['Run'], screens: ['City'], look: ['Pink'], style: NEON, say: 'Bright' });
+const sampleJobs = () => jobs.filter(({ prompt }) => prompt.includes('Make one sample picture'));
+
+test('a game gets a sample picture beside the meeting, and the builders follow it', async () => {
+  planNeonGame();
+  special.set(BRIEFS.game.reply.answer, [
+    { reply: 'Darker it is', proposal: null, newSample: true },
+    { reply: 'Two levels', proposal: null, newSample: false },
+  ]);
+  const id = await factory.create('game', 'A city run');
+  const given = await factory.addFile(id, 'Hero.png', Buffer.from('\x89PNG', 'latin1'));
+  await vi.waitFor(() => expect(project().sample?.status).toBe('ready'));
+  expect(stageOf(project())).toBe('meeting');
+  expect(sampleJobs()).toHaveLength(1);
+  expect(readFileSync(factory.samplePicture(id)!, 'utf8')).toBe('jpg');
+  expect(outside.workshop.prepare).toHaveBeenCalledWith('node:24-slim');
+  expect(outside.workshop.remove).toHaveBeenCalledWith(`${id}-sample`);
+  expect(existsSync(join(home, '.files', id, 'sample', 'given', given))).toBe(true);
+
+  factory.send(id, 'Make it darker');
+  await vi.waitFor(() => expect(sampleJobs()).toHaveLength(2));
+  await vi.waitFor(() => expect(project().sample?.status).toBe('ready'));
+  factory.send(id, 'How many levels?');
+  await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
+  expect(sampleJobs()).toHaveLength(2);
+
+  frozen = 'cto';
+  await factory.approve(id, 1);
+  await vi.waitFor(() => expect(jobs.at(-1)!.role).toBe('cto'));
+  expect(jobs.at(-1)!.prompt).toContain('The person approved this look: sample/picture.jpg');
+  const { folder } = project();
+  expect(factory.samplePicture(id)).toBe(join(folder!, 'sample', 'picture.jpg'));
+  expect(existsSync(join(folder!, 'sample', 'picture.jpg'))).toBe(true);
+  expect(existsSync(join(folder!, 'sample', 'given'))).toBe(false);
+});
+
+test('nobody has to wait for the sample picture', async () => {
+  planNeonGame();
+  special.set(BRIEFS.game.reply.answer, [{ reply: 'Yes', proposal: null, newSample: false }]);
+  let painting = false;
+  outside.runWorker = (job) => {
+    if (!job.prompt.includes('Make one sample picture')) return fakeWorker(job);
+    painting = true;
+    return sleep(60_000, undefined as never, { signal: job.signal });
+  };
+  const id = await factory.create('game', 'A city run');
+  await vi.waitFor(() => expect(painting).toBe(true));
+  expect(guestsOf(project())).not.toContain('art');
+  factory.send(id, 'Can I jump?');
+  await vi.waitFor(() => expect(project().chat.at(-1)!.text).toBe('Yes'));
+  expect(project().sample!.status).toBe('working');
+  frozen = 'cto';
+  await factory.approve(id, 1);
+  expect(project()).toMatchObject({ approved: true, sample: null, problem: null });
+});
+
+test('a sample that fails does not stop the project, and can be tried again', async () => {
+  planNeonGame();
+  outside.runWorker = (job) =>
+    job.prompt.includes('Make one sample picture') && sampleJobs().length === 0
+      ? (jobs.push(job), Promise.reject(new Trouble('Too much at once.', 'memory')))
+      : fakeWorker(job);
+  const id = await factory.create('game', 'A city run');
+  await vi.waitFor(() => expect(project().sample).toMatchObject({ status: 'failed', problem: 'Too much at once.' }));
+  expect(project().problem).toBeNull();
+  expect(project().workers.art.stop).toBeUndefined();
+  await factory.makeSample(id);
+  await vi.waitFor(() => expect(project().sample!.status).toBe('ready'));
+});
+
+test('samples can be switched off', async () => {
+  await factory.changeSettings({ ...factory.snapshot().settings, samples: false });
+  planNeonGame();
+  const id = await factory.create('game', 'A city run');
+  await reach('meeting');
+  await sleep(50);
+  expect(project().sample).toBeNull();
+  await factory.makeSample(id);
+  await vi.waitFor(() => expect(project().sample!.status).toBe('ready'));
+});
+
 test('web apps have no art style to choose', async () => {
   await factory.create('web', 'An idea');
   await reach('meeting');
@@ -462,20 +544,20 @@ test('settings apply at once and are remembered', async () => {
   const { settings } = factory.snapshot();
   const workspace = join(home, '文档', 'My projects');
   const effort = { ...settings.effort, research: 'high' } as const;
-  await factory.changeSettings({ workspace, workersAtOnce: 1, effort });
+  await factory.changeSettings({ ...settings, workspace, workersAtOnce: 1, effort });
 
   frozen = 'cto';
   await factory.create('web', 'An idea');
   await vi.waitFor(() => expect(timesAsked('cto')).toBe(1));
   expect(jobs[0]).toMatchObject({ role: 'research', effort: 'high' });
   expect(timesAsked('design')).toBe(0);
-  await factory.changeSettings({ workspace, workersAtOnce: 2, effort });
+  await factory.changeSettings({ ...settings, workspace, workersAtOnce: 2, effort });
   await vi.waitFor(() => expect(timesAsked('design')).toBe(1));
 
   await factory.stop();
   frozen = null;
   factory = new Factory(home, home, outside);
-  expect(factory.snapshot().settings).toEqual({ workspace, workersAtOnce: 2, effort });
+  expect(factory.snapshot().settings).toEqual({ workspace, workersAtOnce: 2, samples: true, effort });
   factory.start();
   await reach('meeting');
   await factory.approve(project().id, 1);

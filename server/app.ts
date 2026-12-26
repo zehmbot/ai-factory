@@ -155,6 +155,15 @@ export function createApp(factory: Factory, key: string) {
     const picture = await readFile(factory.pictureFile(c.req.param('id'))).catch(() => null);
     return picture ? c.body(picture, 200, { 'Content-Type': 'image/jpeg' }) : c.notFound();
   });
+  app.post('/api/projects/:id/sample', async (c) => {
+    await factory.makeSample(c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.get('/api/projects/:id/sample', async (c) => {
+    const file = factory.samplePicture(c.req.param('id'));
+    const picture = file && (await readFile(file).catch(() => null));
+    return picture ? c.body(picture, 200, { 'Content-Type': 'image/jpeg' }) : c.notFound();
+  });
   app.get('/api/projects/:id/models/:name', async (c) => {
     const file = factory.modelPicture(c.req.param('id'), c.req.param('name'));
     const picture = file && (await readFile(file).catch(() => null));

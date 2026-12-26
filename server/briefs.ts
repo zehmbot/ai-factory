@@ -133,7 +133,13 @@ const image = z
   .regex(/^[a-z0-9]+([._-][a-z0-9]+)*:[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
   .describe('An official Docker image with a version, such as python:3.14 or node:24');
 
-export type Brief<Answer> = { name: JobName; task: string; answer: z.ZodType<Answer> };
+export type Brief<Answer> = {
+  name: JobName;
+  task: string;
+  answer: z.ZodType<Answer>;
+  /** For jobs that should stay shorter than usual. */
+  limits?: { minutes: number; turns: number };
+};
 
 const brief = <Answer>(name: JobName, task: string, answer: z.ZodType<Answer>): Brief<Answer> => ({
   name,
@@ -214,6 +220,11 @@ function briefsFor(kind: Kind) {
           .object({ summary, features, leftOut, ...design, stack, build })
           .nullable()
           .describe('The whole updated proposal if anything in it should change, otherwise null'),
+        ...(isGame && {
+          newSample: z
+            .boolean()
+            .describe('True if the sample picture must be made again: they want it to look different, or the art style, the main character or the files for it changed'),
+        }),
       }),
     ),
     splitWork: brief(
@@ -249,6 +260,12 @@ function briefsFor(kind: Kind) {
 
 export const BRIEFS = { web: briefsFor('web'), game: briefsFor('game') } satisfies Record<Kind, object>;
 
+const SAMPLE_IN_MEETING =
+  'The person sees a sample picture of the art style: sample/picture.jpg. The Technical Artist makes a new one when it should change.';
+const APPROVED_SAMPLE = `The person approved this look: sample/picture.jpg. Look at it with Read before you make or judge
+anything people will see. The game must look like it, or better. Reuse what is useful from sample/, such as the
+recipes in sample/models/, by copying it. Never change sample/ itself.`;
+
 const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
 
 export function writePrompt(p: Project, task: string) {
@@ -264,6 +281,7 @@ export function writePrompt(p: Project, task: string) {
     if (work.image === GODOT_IMAGE) parts.push(GODOT_RULES);
   }
   if (p.files.length > 0) parts.push(describeFiles(p.files));
+  if (p.sample?.pictureAt) parts.push(p.approved ? APPROVED_SAMPLE : SAMPLE_IN_MEETING);
   if (chat.length > 0) {
     const lines = chat.map(({ who, text, files = [] }) =>
       [`${who}: ${text}`, ...files.map((name) => `(${who} added ${GIVEN}/${name})`)].join(' '),

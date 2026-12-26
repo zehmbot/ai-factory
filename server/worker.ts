@@ -31,7 +31,8 @@ export type Job<Answer> = {
   prompt: string;
   answer: z.ZodType<Answer>;
   cwd: string;
-  /** Given when the job is about the code itself. */
+  limits?: { minutes: number; turns: number };
+  /** Given when the job is about files. */
   kit?: Kit;
   signal: AbortSignal;
   onActivity: (text: string) => void;
@@ -41,7 +42,7 @@ export type Job<Answer> = {
 export type RunWorker = <Answer>(job: Job<Answer>) => Promise<Answer>;
 
 export const runWorker: RunWorker = async (job) => {
-  const { minutes, turns } = job.kit ? BUILDING : THINKING;
+  const { minutes, turns } = job.limits ?? (job.kit ? BUILDING : THINKING);
   const searching = job.role === 'research' ? ['WebSearch'] : [];
   const timeout = AbortSignal.timeout(minutes * MINUTE);
   const abortController = new AbortController();
