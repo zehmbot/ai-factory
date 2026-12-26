@@ -1,28 +1,30 @@
 import type { Project, Proposal } from '../../server/project.ts';
-import type { Tab } from './Tabs';
+import type { Part } from './Parts';
 
 /** The proposal in parts that each fit on the screen. */
-export function specTabs({ kind, proposal, findings }: Project): Tab[] {
+export function specParts({ kind, proposal, findings }: Project): Part[] {
   const research = { name: 'Research', content: <Points items={findings} /> };
   if (!proposal) {
-    const waiting = <p>The spec appears here when the Product Manager has written it.</p>;
+    const waiting = (
+      <p className="text-muted-foreground">The spec appears here when the Product Manager has written it.</p>
+    );
     return [{ name: 'Overview', content: waiting }, ...(findings.length > 0 ? [research] : [])];
   }
   const { summary, features, leftOut, play, screens, look, stack, build } = proposal;
   const overview = (
     <>
-      <p>{summary}</p>
-      <div className="columns">
+      <p className="leading-relaxed">{summary}</p>
+      <Columns>
         <List title={kind === 'game' ? 'What it has' : 'What it does'} items={features} />
         <List title="Not in the first version" items={leftOut} />
-      </div>
+      </Columns>
     </>
   );
   const design = (
-    <div className="columns">
+    <Columns>
       <List title="Screens" items={screens} />
       <List title="Look" items={look} />
-    </div>
+    </Columns>
   );
   return [
     { name: 'Overview', content: overview },
@@ -34,13 +36,18 @@ export function specTabs({ kind, proposal, findings }: Project): Tab[] {
   ];
 }
 
+const Columns = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">{children}</div>
+);
+
 const Stack = ({ stack }: Pick<Proposal, 'stack'>) => (
-  <dl className="stack">
+  <dl className="grid divide-y">
     {stack.map(({ part, choice, why }) => (
-      <div key={part}>
-        <dt>{part}</dt>
-        <dd>
-          <b>{choice}</b> {why}
+      <div key={part} className="grid gap-1 py-3 first:pt-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
+        <dt className="text-muted-foreground first-letter:uppercase">{part}</dt>
+        <dd className="grid gap-1">
+          <span className="font-medium">{choice}</span>
+          <span className="leading-relaxed text-muted-foreground">{why}</span>
         </dd>
       </div>
     ))}
@@ -48,16 +55,18 @@ const Stack = ({ stack }: Pick<Proposal, 'stack'>) => (
 );
 
 const List = ({ title, items }: { title: string; items: string[] }) => (
-  <section>
-    <h3>{title}</h3>
+  <section className="flex flex-col gap-2.5">
+    <h3 className="font-medium">{title}</h3>
     <Points items={items} />
   </section>
 );
 
 const Points = ({ items }: { items: string[] }) => (
-  <ul>
+  <ul className="flex flex-col gap-2">
     {items.map((item) => (
-      <li key={item}>{item}</li>
+      <li key={item} className="flex gap-2.5 leading-relaxed before:mt-[0.55em] before:size-1.5 before:shrink-0 before:bg-clawd">
+        <span>{item}</span>
+      </li>
     ))}
   </ul>
 );

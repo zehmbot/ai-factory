@@ -1,14 +1,22 @@
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { CREWS, type Kind } from '../../server/crews.ts';
 import type { RepoChoice } from '../../server/project.ts';
 import { createProject } from './api';
+import { KIND_ICONS } from './AppSidebar';
 import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
 import { FLOOR, WALL, WHITE } from './art/pixels';
+import { ErrorText } from './ErrorText';
+import { Page } from './Page';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
-import { KIND_ICONS } from './Sidebar';
 import { useAction } from './useAction';
 
 const SPACE_PER_WORKER = 18;
@@ -32,78 +40,102 @@ export function NewProject() {
   const [repo, setRepo] = useState<RepoChoice>(NO_REPO);
   const { busy, error, run } = useAction();
 
-  const { roles } = CREWS[kind];
-
   const start = () =>
     run(async () => {
       location.hash = officeOf(await createProject(kind, idea, repo.url ? repo : undefined));
     });
 
   return (
-    <form
-      className="new-project"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void start();
+    <Page title="New project" description="Your crew is ready." className="bg-muted/50">
+      <form
+        className="mx-auto max-w-2xl md:mt-[4vh]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start();
+        }}
+      >
+        <Card className="pt-0">
+          <Crew kind={kind} />
+          <CardContent>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="idea" className="text-lg font-semibold">
+                  What should we build?
+                </FieldLabel>
+                <ToggleGroup
+                  aria-label="Kind of project"
+                  variant="outline"
+                  spacing={2}
+                  value={[kind]}
+                  onValueChange={([chosen]) => chosen && setKind(chosen as Kind)}
+                >
+                  {KINDS.map((option) => {
+                    const Icon = KIND_ICONS[option.kind];
+                    return (
+                      <ToggleGroupItem
+                        key={option.kind}
+                        value={option.kind}
+                        className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                      >
+                        <Icon />
+                        {option.label}
+                      </ToggleGroupItem>
+                    );
+                  })}
+                </ToggleGroup>
+                <Textarea
+                  id="idea"
+                  className="min-h-28"
+                  maxLength={5000}
+                  required
+                  value={idea}
+                  onChange={(e) => setIdea(e.target.value)}
+                  placeholder={KINDS.find((option) => option.kind === kind)!.example}
+                  aria-describedby="idea-help"
+                />
+                <FieldDescription id="idea-help">
+                  A sentence or two is enough. The team shows you a spec before anything gets built.
+                </FieldDescription>
+              </Field>
+              <Accordion>
+                <AccordionItem>
+                  <AccordionTrigger>Add a GitHub repository (optional)</AccordionTrigger>
+                  <AccordionContent className="p-1">
+                    <RepoField value={repo} onChange={setRepo} />
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            </FieldGroup>
+          </CardContent>
+          <CardFooter className="justify-between gap-3">
+            <ErrorText>{error}</ErrorText>
+            <Button type="submit" className="ml-auto" disabled={busy || !idea.trim()}>
+              {busy ? 'Starting…' : 'Start'}
+              <ArrowRight />
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
+    </Page>
+  );
+}
+
+function Crew({ kind }: { kind: Kind }) {
+  const { roles } = CREWS[kind];
+  return (
+    <PixelCanvas
+      scale={(width) => (width > 640 ? 4 : 2)}
+      height={30}
+      label="Your crew, lined up and ready"
+      draw={(r, w, t) => {
+        r(0, 0, w, 24, WALL);
+        r(0, 23, w, 1, WHITE);
+        r(0, 24, w, 6, FLOOR);
+        const left = (w - roles.length * SPACE_PER_WORKER) / 2 + 1;
+        roles.forEach((who, i) =>
+          drawClawd(r, who, left + i * SPACE_PER_WORKER, 16, { t: t + i * 9, bob: (t + i * 3) % 16 < 8 }),
+        );
       }}
-    >
-      <div className="frame">
-        <PixelCanvas
-          scale={(width) => (width > 640 ? 4 : 2)}
-          height={30}
-          label="Your crew, lined up and ready"
-          draw={(r, w, t) => {
-            r(0, 0, w, 24, WALL);
-            r(0, 23, w, 1, WHITE);
-            r(0, 24, w, 6, FLOOR);
-            const left = (w - roles.length * SPACE_PER_WORKER) / 2 + 1;
-            roles.forEach((who, i) =>
-              drawClawd(r, who, left + i * SPACE_PER_WORKER, 16, { t: t + i * 9, bob: (t + i * 3) % 16 < 8 }),
-            );
-          }}
-        />
-      </div>
-      <h1>
-        <label htmlFor="idea">What should we build?</label>
-      </h1>
-      <fieldset className="kinds">
-        <legend className="unseen">Kind of project</legend>
-        {KINDS.map((option) => {
-          const Icon = KIND_ICONS[option.kind];
-          return (
-            <label key={option.kind}>
-              <input
-                type="radio"
-                name="kind"
-                checked={option.kind === kind}
-                onChange={() => setKind(option.kind)}
-              />
-              <Icon />
-              {option.label}
-            </label>
-          );
-        })}
-      </fieldset>
-      <textarea
-        id="idea"
-        rows={4}
-        maxLength={5000}
-        required
-        value={idea}
-        onChange={(e) => setIdea(e.target.value)}
-        placeholder={KINDS.find((option) => option.kind === kind)!.example}
-        aria-describedby="idea-help"
-      />
-      <p id="idea-help">A sentence or two is enough. The team shows you a spec before anything gets built.</p>
-      <details>
-        <summary>Add a GitHub repository (optional)</summary>
-        <RepoField value={repo} onChange={setRepo} />
-      </details>
-      {error && <p className="notice" role="alert">{error}</p>}
-      <button type="submit" disabled={busy || !idea.trim()}>
-        {busy ? 'Starting…' : 'Start'}
-        <ArrowRight />
-      </button>
-    </form>
+    />
   );
 }

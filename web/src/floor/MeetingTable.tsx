@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { guestsOf, hasUnread, isMeeting, type Project } from '../../../server/project.ts';
 import type { Seat } from '../../../server/crews.ts';
 import { SEAT_NAMES } from '../crew';
+import { badge } from './badge';
 import { MEETING_HEIGHT, MeetingScene, namePlace, type Meeting } from './meeting-scene';
 
 const FRAME_MS = 130;
@@ -59,7 +60,7 @@ export function MeetingTable({ project }: { project: Project }) {
 
   const { seats, teamIsHere, speaker } = meeting;
   return (
-    <div ref={frame} className="frame meeting-table" style={{ height: MEETING_HEIGHT * size.pixel + 2 }}>
+    <div ref={frame} className="relative shrink-0 overflow-hidden" style={{ height: MEETING_HEIGHT * size.pixel }}>
       <canvas
         ref={canvas}
         width={size.width || 1}
@@ -67,13 +68,13 @@ export function MeetingTable({ project }: { project: Project }) {
         style={{ width: size.width * size.pixel, height: MEETING_HEIGHT * size.pixel }}
         aria-hidden="true"
       />
-      <span className="unseen">{teamIsHere ? 'Around the table:' : 'Nobody else is here yet.'}</span>
+      <span className="sr-only">{teamIsHere ? 'Around the table:' : 'Nobody else is here yet.'}</span>
       {seats.map((who, i) => {
         const { left, top } = namePlace(size.width, i, who);
-        const mood = who === speaker && teamIsHere ? 'working' : '';
+        const mood = who === speaker && teamIsHere ? 'working' : 'done';
         if (who !== 'you' && !teamIsHere) return null;
         return (
-          <span key={who} className={`badge ${mood}`} style={{ left: left * size.pixel, top: top * size.pixel }}>
+          <span key={who} className={badge(mood)} style={{ left: left * size.pixel, top: top * size.pixel }}>
             {SEAT_NAMES[who]}
           </span>
         );

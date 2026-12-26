@@ -1,9 +1,11 @@
 import { Users } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { cn } from '@/lib/utils';
 import { CREWS, type RoleId } from '../../../server/crews.ts';
 import { guestsOf, isMeeting, type Project } from '../../../server/project.ts';
 import { lookAt, NAMES, needsYou, SEAT_NAMES, type Mood } from '../crew';
 import { meetingOf } from '../route';
+import { badge } from './badge';
 import { CORNER } from './desks';
 import { OfficeScene, PICTURE, projectToPicture, type Situation } from './office-scene';
 import { cornerOf, TABLE, tableStart } from './plan';
@@ -69,9 +71,9 @@ export function OfficeFloor({ project, selected, onSelect }: Props) {
 
   const middle = tableStart(kind) + TABLE.length / 2;
   return (
-    <div ref={stage} className="floor">
-      <div style={{ width: PICTURE.width * pixel, height: PICTURE.height * pixel }}>
-        <canvas ref={canvas} width={PICTURE.width} height={PICTURE.height} aria-hidden="true" />
+    <div ref={stage} className="grid h-full content-center justify-center-safe overflow-x-auto overflow-y-hidden">
+      <div className="relative" style={{ width: PICTURE.width * pixel, height: PICTURE.height * pixel }}>
+        <canvas ref={canvas} width={PICTURE.width} height={PICTURE.height} aria-hidden="true" className="size-full" />
         <ul>
           {CREWS[kind].roles.map((id) => (
             <Corner
@@ -84,10 +86,10 @@ export function OfficeFloor({ project, selected, onSelect }: Props) {
             />
           ))}
         </ul>
-        <a className="badge meeting-badge" href={meetingOf(project.id)} style={at(middle, 0, TABLE.z + TABLE.depth + 5, pixel)}>
+        <a className="absolute z-1 flex -translate-1/2 items-center gap-1.5 border bg-background px-2.5 py-1 text-xs font-medium shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&>svg]:size-4 [&>svg]:text-clawd" href={meetingOf(project.id)} style={at(middle, 0, TABLE.z + TABLE.depth + 5, pixel)}>
           <Users />
           Meeting table
-          {needsYou(project) && <span className="unseen">The team is waiting for you</span>}
+          {needsYou(project) && <span className="sr-only">The team is waiting for you</span>}
         </a>
       </div>
     </div>
@@ -103,19 +105,31 @@ function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
   return (
     <li>
       {speaks && (
-        <p className={`bubble ${mood}`} style={at(x + 20, 26, z + 14, pixel)}>
-          <span>{doing}</span>
+        <p
+          className={cn(
+            'pointer-events-none absolute z-2 w-max max-w-56 -translate-x-1/2 -translate-y-full border-2 border-foreground bg-background px-2.5 py-1.5 text-xs leading-snug font-medium',
+            'after:absolute after:top-full after:left-1/2 after:size-1.5 after:-translate-x-1/2 after:bg-foreground',
+            mood === 'stuck' && 'border-primary after:bg-primary',
+          )}
+          style={at(x + 20, 26, z + 14, pixel)}>
+          <span className="line-clamp-2 wrap-anywhere">{doing}</span>
         </p>
       )}
       <button
         type="button"
-        className={`corner ${mood}`}
+        className="peer absolute -translate-1/2 cursor-pointer outline-none"
         aria-pressed={isSelected}
         aria-label={`${NAMES[id]}: ${doing}`}
         style={{ ...at(x + CORNER / 2, 11, z + CORNER / 2 + 2, pixel), width: 38 * pixel, height: 42 * pixel }}
         onClick={onSelect}
       />
-      <span className={`badge ${mood}`} aria-hidden="true" style={at(x + CORNER / 2, 0, z + CORNER, pixel)}>
+      <span
+        className={cn(
+          badge(mood),
+          'peer-hover:bg-primary peer-hover:ring-3 peer-hover:ring-primary/40 peer-focus-visible:bg-primary peer-focus-visible:ring-3 peer-focus-visible:ring-primary/40',
+          isSelected && 'bg-primary ring-3 ring-primary/40',
+        )}
+        aria-hidden="true" style={at(x + CORNER / 2, 0, z + CORNER, pixel)}>
         {SEAT_NAMES[id]}
       </span>
     </li>

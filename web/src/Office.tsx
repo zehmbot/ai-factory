@@ -1,32 +1,31 @@
 import { Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { RoleId } from '../../server/crews.ts';
 import type { Project } from '../../server/project.ts';
 import { lookAt, NAMES, needsYou } from './crew';
 import { OfficeFloor } from './floor/OfficeFloor';
-import { PageHeader } from './PageHeader';
+import { ProjectPage } from './ProjectPage';
 import { meetingOf } from './route';
 
 export function Office({ project }: { project: Project }) {
   const [selected, setSelected] = useState<RoleId | null>(null);
   const join = (
-    <a className="button" href={meetingOf(project.id)}>
+    <Button render={<a href={meetingOf(project.id)} />} nativeButton={false}>
       <Users />
       Join the meeting
-    </a>
+    </Button>
   );
   return (
-    <>
-      <PageHeader project={project} action={needsYou(project) && join} />
-      <div className="office">
-        <OfficeFloor
-          project={project}
-          selected={selected}
-          onSelect={(id) => setSelected(id === selected ? null : id)}
-        />
-        {selected && <WorkerCard project={project} id={selected} onClose={() => setSelected(null)} />}
-      </div>
-    </>
+    <ProjectPage project={project} action={needsYou(project) && join} className="relative overflow-hidden p-0">
+      <OfficeFloor
+        project={project}
+        selected={selected}
+        onSelect={(id) => setSelected(id === selected ? null : id)}
+      />
+      {selected && <WorkerCard project={project} id={selected} onClose={() => setSelected(null)} />}
+    </ProjectPage>
   );
 }
 
@@ -38,23 +37,36 @@ function WorkerCard({ project, id, onClose }: { project: Project; id: RoleId; on
     return () => removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
   return (
-    <aside className="worker-card" aria-label={NAMES[id]}>
-      <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-        <X />
-      </button>
-      <h2>{NAMES[id]}</h2>
-      <p>{doing}</p>
+    <aside
+      aria-label={NAMES[id]}
+      className="absolute top-4 right-4 z-10 flex max-h-[calc(100%-2rem)] w-80 max-w-[calc(100%-2rem)]"
+    >
+      <Card className="flex-1 shadow-lg">
+      <CardHeader>
+        <CardTitle>
+          <h2>{NAMES[id]}</h2>
+        </CardTitle>
+        <CardDescription>{doing}</CardDescription>
+        <CardAction>
+          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+            <X />
+          </Button>
+        </CardAction>
+      </CardHeader>
       {log.length > 1 && (
-        <>
-          <h3>What they did</h3>
-          <ol className="log">
+        <CardContent className="flex min-h-0 flex-col gap-2 overflow-y-auto border-t pt-3">
+          <h3 className="font-medium">What they did</h3>
+          <ol className="flex flex-col gap-2 text-muted-foreground">
             {log.map((entry, i) => (
               // oxlint-disable-next-line react/no-array-index-key -- the log only grows at the end
-              <li key={i}>{entry}</li>
+              <li key={i} className="wrap-anywhere">
+                {entry}
+              </li>
             ))}
           </ol>
-        </>
+        </CardContent>
       )}
+      </Card>
     </aside>
   );
 }

@@ -1,10 +1,12 @@
 {
+  "ignorePatterns": ["web/src/components/ui", "web/src/hooks"],
   "plugins": ["react", "typescript", "jsx-a11y", "import", "unicorn"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
   "rules": {
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": "off",
     "typescript/no-explicit-any": "error",
+    "jsx-a11y/control-has-associated-label": "off",
     "max-depth": ["error", 3]
   }
 }

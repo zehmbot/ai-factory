@@ -42,8 +42,8 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 
 ## How it fits together
 
-Everything is TypeScript: Node.js and Hono for the server, React and Vite for the interface, the
-Claude Agent SDK for the workers, and SQLite for saved projects.
+Everything is TypeScript: Node.js and Hono for the server, React with Tailwind CSS and shadcn/ui for the
+interface, the Claude Agent SDK for the workers, and SQLite for saved projects.
 
 | Part | Job |
 |---|---|
@@ -60,7 +60,7 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 | `docker/godot/` | Godot in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/app.ts` | Local web server |
-| `web/src/` | The interface. The office seen from above is in `floor/`, other pixel art in `art/` |
+| `web/src/` | The interface. The office seen from above is in `floor/`, other pixel art in `art/`, shadcn/ui parts in `components/ui/` |
 
 ## Work on it
 

@@ -55,7 +55,7 @@ export function PixelCanvas({ scale, height, label, draw }: Props) {
   }, [height]);
 
   return (
-    <span className="stage">
+    <span className="block w-full overflow-hidden">
       <canvas ref={canvasRef} height={height} role={label ? 'img' : 'presentation'} aria-label={label} />
     </span>
   );

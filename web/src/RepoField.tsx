@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { accountFor, type RepoChoice } from '../../server/project.ts';
 import { githubAccounts } from './api';
 
@@ -13,31 +16,36 @@ export function RepoField({ value, onChange }: Props) {
   }, []);
 
   return (
-    <div className="field-group">
-      <label className="field">
-        Link to an empty repository
-        <input
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="repo">Link to an empty repository</FieldLabel>
+        <Input
+          id="repo"
           type="url"
           value={value.url}
           onChange={(e) => onChange({ ...value, url: e.target.value })}
           placeholder="https://github.com/you/your-project"
           aria-describedby="repo-help"
         />
-        <small id="repo-help">Nothing is sent there until you approve the finished app.</small>
-      </label>
+        <FieldDescription id="repo-help">
+          Nothing is sent there until you approve the finished app.
+        </FieldDescription>
+      </Field>
       {value.url && accounts.length > 1 && (
-        <label className="field">
-          GitHub account
-          <select
+        <Field>
+          <FieldLabel htmlFor="account">GitHub account</FieldLabel>
+          <NativeSelect
+            id="account"
+            className="w-full"
             value={accountFor(value, accounts) ?? ''}
             onChange={(e) => onChange({ ...value, account: e.target.value })}
           >
             {accounts.map((name) => (
-              <option key={name}>{name}</option>
+              <NativeSelectOption key={name}>{name}</NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Field>
       )}
-    </div>
+    </FieldGroup>
   );
 }

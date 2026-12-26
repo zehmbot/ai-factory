@@ -1,17 +1,22 @@
-import { ExternalLink, FolderOpen, Link, Play } from 'lucide-react';
+import { ExternalLink, FolderOpen, Link, Play, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
 import { appLink, connectRepo, pictureLink, showWindowsGame } from './api';
 import { THINGS } from './crew';
+import { ErrorText } from './ErrorText';
+import type { Part } from './Parts';
 import { NO_REPO, RepoField } from './RepoField';
-import { specTabs } from './spec-tabs';
-import type { Tab } from './Tabs';
+import { specParts } from './spec-parts';
 import { useAction } from './useAction';
 
 /** The app itself once it runs, and how far the work is until then. */
-export function appTabs(project: Project): Tab[] {
+export function appParts(project: Project): Part[] {
   const { kind, build } = project;
-  const [overview, ...details] = specTabs(project);
+  const [overview, ...details] = specParts(project);
   const thing = kind === 'game' ? 'Game' : 'App';
   return [
     ...(isReady(project) ? [{ name: thing, content: <Finished project={project} /> }] : []),
@@ -26,51 +31,65 @@ export const isReady = (project: Project) => ['demo', 'done'].includes(stageOf(p
 
 function Finished({ project: { id, kind, build, folder } }: { project: Project }) {
   const { issues, pictureAt, windowsGame } = build!;
+  const isGame = kind === 'game';
   return (
     <>
-      <p className="open-app">
-        <a className="button second" href={appLink(id)} target="_blank" rel="noreferrer">
-          {kind === 'game' ? <Play /> : <ExternalLink />}
-          {kind === 'game' ? 'Play in the browser' : 'Open the app'}
-        </a>
-        <small>Opens in a new tab. The first time can take a minute.</small>
-      </p>
-      {windowsGame && <WindowsGame id={id} />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          title="Opens in a new tab. The first time can take a minute."
+          render={<a href={appLink(id)} target="_blank" rel="noreferrer" />}
+          nativeButton={false}
+        >
+          {isGame ? <Play /> : <ExternalLink />}
+          {isGame ? 'Play in the browser' : 'Open the app'}
+        </Button>
+        {windowsGame && <WindowsGame id={id} />}
+      </div>
       {issues.length > 0 && <Unfixed issues={issues} />}
+      {/* The picture takes whatever height the rest leaves. */}
       {pictureAt && (
-        <img className="picture" src={pictureLink(id, pictureAt)} alt={`The finished ${THINGS[kind]}`} />
+        <img
+          src={pictureLink(id, pictureAt)}
+          alt={`The finished ${THINGS[kind]}`}
+          className="max-h-160 min-h-36 w-full flex-[1_1_9rem] border object-cover object-top max-lg:flex-none"
+        />
       )}
-      <small className="saved">Saved in {folder}</small>
+      <p className="text-xs wrap-anywhere text-muted-foreground">Saved in {folder}</p>
     </>
   );
 }
 
 const Unfixed = ({ issues }: Pick<Build, 'issues'>) => (
-  <div className="notice">
-    <div>
-      <h3>The team couldn’t fix everything</h3>
+  <Alert variant="destructive">
+    <TriangleAlert />
+    <AlertTitle>The team couldn’t fix everything</AlertTitle>
+    <AlertDescription>
       <p>Approve it like this, or ask them to try again.</p>
-      <ul>
+      <ul className="list-inside list-disc">
         {issues.map(({ title }) => (
           <li key={title}>{title}</li>
         ))}
       </ul>
-    </div>
-  </div>
+    </AlertDescription>
+  </Alert>
 );
 
 function WindowsGame({ id }: { id: string }) {
   const { busy, error, run } = useAction();
   return (
-    <div className="open-app">
-      <button type="button" className="second" disabled={busy} onClick={() => run(() => showWindowsGame(id))}>
+    <>
+      <Button
+        variant="outline"
+        title="Opens its folder, where you can double-click it. It runs directly on your PC, not in Docker."
+        disabled={busy}
+        onClick={() => run(() => showWindowsGame(id))}
+      >
         <FolderOpen />
         Show the Windows game
-      </button>
-      <small>
-        {error || 'Opens its folder, where you can double-click it. It runs directly on your PC, not in Docker.'}
-      </small>
-    </div>
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </>
   );
 }
 
@@ -81,12 +100,14 @@ function Work({ build: { tasks } }: { build: Build }) {
     return task === now ? 'Now' : 'Next';
   };
   return (
-    <ol className="work">
+    <ol className="divide-y">
       {tasks.map((task, i) => (
         // oxlint-disable-next-line react/no-array-index-key -- tasks are only added at the end
-        <li key={i} className={task === now ? 'now' : undefined}>
-          <span>{task.kind === 'fix' ? `Fix: ${task.title}` : task.title}</span>
-          <b>{stateOf(task)}</b>
+        <li key={i} className={cn('flex items-center gap-4 py-2.5', task.done && 'text-muted-foreground')}>
+          <span className="flex-1 first-letter:uppercase">
+            {task.kind === 'fix' ? `Fix: ${task.title}` : task.title}
+          </span>
+          <Badge variant={task === now ? 'default' : 'outline'}>{stateOf(task)}</Badge>
         </li>
       ))}
     </ol>
@@ -100,7 +121,7 @@ function GitHub({ project: { id, repo } }: { project: Project }) {
     return (
       <p>
         {repo.pushed ? 'Saved on GitHub at ' : 'Goes to GitHub when you approve it: '}
-        <a href={repo.url} target="_blank" rel="noreferrer">
+        <a href={repo.url} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">
           {repo.url.replace('https://github.com/', '')}
         </a>
       </p>
@@ -108,18 +129,18 @@ function GitHub({ project: { id, repo } }: { project: Project }) {
   }
   return (
     <form
-      className="github"
+      className="flex max-w-lg flex-col items-start gap-4 p-1"
       onSubmit={(e) => {
         e.preventDefault();
         void run(() => connectRepo(id, choice));
       }}
     >
       <RepoField value={choice} onChange={setChoice} />
-      {error && <p className="notice" role="alert">{error}</p>}
-      <button type="submit" className="second" disabled={busy || !choice.url}>
+      <ErrorText>{error}</ErrorText>
+      <Button type="submit" variant="outline" disabled={busy || !choice.url}>
         <Link />
         {busy ? 'Checking…' : 'Use this repository'}
-      </button>
+      </Button>
     </form>
   );
 }

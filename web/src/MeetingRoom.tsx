@@ -1,40 +1,53 @@
 import { ArrowUp, Check } from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
 import { approve, sendMessage } from './api';
-import { appTabs, isReady } from './app-tabs';
+import { appParts, isReady } from './app-parts';
 import { NAMES, THINGS } from './crew';
+import { ErrorText } from './ErrorText';
 import { MeetingTable } from './floor/MeetingTable';
-import { PageHeader } from './PageHeader';
-import { specTabs } from './spec-tabs';
-import { Tabs } from './Tabs';
+import { Parts } from './Parts';
+import { ProjectPage } from './ProjectPage';
+import { specParts } from './spec-parts';
 import { useAction } from './useAction';
 
+/** On a wide screen the whole meeting fits without scrolling, like a video call. */
 export function MeetingRoom({ project }: { project: Project }) {
   const { approved, version } = project;
   const title = approved ? `The ${THINGS[project.kind]}` : 'Spec';
   return (
-    <>
-      <PageHeader project={project} action={isMeeting(project) && <Approve project={project} />} />
-      <div className="meeting">
-        <section className="panel">
-          <h2>
-            {title}
-            {!approved && version > 1 && `, version ${version}`}
-          </h2>
-          {/* The key opens the first tab again when there is something new to show. */}
-          <Tabs
-            key={`${approved} ${isReady(project)}`}
-            label={title}
-            tabs={approved ? appTabs(project) : specTabs(project)}
-          />
-        </section>
-        <div className="talk">
-          <MeetingTable project={project} />
-          <Discussion project={project} />
-        </div>
-      </div>
-    </>
+    <ProjectPage
+      project={project}
+      action={isMeeting(project) && <Approve project={project} />}
+      className="grid auto-rows-max gap-4 bg-muted/50 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
+    >
+      <Card className="min-h-0 pb-3">
+        <CardHeader>
+          <CardTitle>
+            <h2>{title}</h2>
+          </CardTitle>
+          {!approved && version > 1 && (
+            <CardAction>
+              <Badge variant="outline">Version {version}</Badge>
+            </CardAction>
+          )}
+        </CardHeader>
+        {/* The key opens the first part again when there is something new to show. */}
+        <Parts
+          key={`${approved} ${isReady(project)}`}
+          parts={approved ? appParts(project) : specParts(project)}
+        />
+      </Card>
+      <Card className="min-h-0 gap-0 pt-0">
+        <MeetingTable project={project} />
+        <Discussion project={project} />
+      </Card>
+    </ProjectPage>
   );
 }
 
@@ -42,13 +55,13 @@ function Approve({ project }: { project: Project }) {
   const { busy, error, run } = useAction();
   const appLabel = project.repo ? 'Approve and send to GitHub' : `Approve the ${THINGS[project.kind]}`;
   return (
-    <div>
-      <button type="button" disabled={busy || hasUnread(project)} onClick={() => run(() => approve(project))}>
+    <>
+      <ErrorText>{error}</ErrorText>
+      <Button disabled={busy || hasUnread(project)} onClick={() => run(() => approve(project))}>
         <Check />
         {project.approved ? appLabel : 'Approve and start building'}
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </div>
+      </Button>
+    </>
   );
 }
 
@@ -79,43 +92,61 @@ function Discussion({ project }: { project: Project }) {
     });
 
   return (
-    <section className="panel">
-      <h2>Discussion</h2>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- lets the keyboard scroll it */}
-      <div ref={followNewest} className="chat" role="log" aria-label="Discussion" tabIndex={0}>
-        {chat.length === 0 && <p className="hint">Nobody has spoken yet.</p>}
-        {chat.map(({ who, text: said }, i) => (
-          // oxlint-disable-next-line react/no-array-index-key -- the chat only grows at the end
-          <p key={i} className={who === 'you' ? 'you' : undefined}>
-            <b>{who === 'you' ? 'You' : NAMES[who]}</b>
-            {said}
-          </p>
-        ))}
-        {unread && (
-          <p className="hint">
-            {canAnswer ? 'The team is answering…' : 'The team reads this before the next meeting.'}
-          </p>
-        )}
-      </div>
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <input
-          aria-label="Message to the team"
-          placeholder={canAnswer ? 'Ask a question or request a change' : 'Leave the team a note'}
-          value={text}
-          maxLength={5000}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="submit" className="send" aria-label="Send" title="Send" disabled={busy || !text.trim()}>
-          <ArrowUp />
-        </button>
-      </form>
-      {error && <p className="notice" role="alert">{error}</p>}
-    </section>
+    <>
+      <CardContent className="flex min-h-0 flex-1 flex-col border-t px-0">
+        {/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- lets the keyboard scroll it */}
+        <div
+          ref={followNewest}
+          role="log"
+          aria-label="Discussion"
+          tabIndex={0}
+          className="flex max-h-96 min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset lg:max-h-none"
+        >
+          {/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */}
+          {chat.length === 0 && <p className="text-muted-foreground">Nobody has spoken yet.</p>}
+          {chat.map(({ who, text: said }, i) => (
+            // oxlint-disable-next-line react/no-array-index-key -- the chat only grows at the end
+            <div key={i} className={cn('flex max-w-[90%] flex-col gap-1', who === 'you' && 'items-end self-end')}>
+              <span className="text-xs text-muted-foreground">{who === 'you' ? 'You' : NAMES[who]}</span>
+              <p
+                className={cn(
+                  'bg-muted px-3 py-2 leading-relaxed wrap-anywhere whitespace-pre-line',
+                  who === 'you' && 'bg-primary text-primary-foreground',
+                )}
+              >
+                {said}
+              </p>
+            </div>
+          ))}
+          {unread && (
+            <p className="text-muted-foreground">
+              {canAnswer ? 'The team is answering…' : 'The team reads this before the next meeting.'}
+            </p>
+          )}
+        </div>
+      </CardContent>
+      <CardFooter className="flex-col items-stretch gap-2 p-3">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <Input
+            aria-label="Message to the team"
+            placeholder={canAnswer ? 'Ask a question or request a change' : 'Leave the team a note'}
+            className="bg-background"
+            value={text}
+            maxLength={5000}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={busy || !text.trim()}>
+            <ArrowUp />
+          </Button>
+        </form>
+        <ErrorText>{error}</ErrorText>
+      </CardFooter>
+    </>
   );
 }
