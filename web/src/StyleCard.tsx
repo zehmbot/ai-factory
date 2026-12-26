@@ -66,7 +66,7 @@ export function StyleCard({ project, style }: { project: Project; style: Style }
           </div>
           {changing && (
             <>
-              <StylePicker kind={project.kind} onChange={setOther} />
+              <StylePicker onChange={setOther} />
               <Button
                 className="self-start"
                 disabled={waiting || !other}

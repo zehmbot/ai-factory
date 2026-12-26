@@ -3,14 +3,13 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
-import type { Kind } from '../../server/crews.ts';
 
-type Choice = { name: string; picture?: string; only?: Kind };
+type Choice = { name: string; picture?: string };
 
 const TEAM = 'Team’s choice';
 const OWN = 'Something else';
 const STYLES: Choice[] = [
-  { name: 'Low-poly 3D', picture: 'low-poly.jpg', only: 'game' },
+  { name: 'Low-poly 3D', picture: 'low-poly.jpg' },
   { name: 'Cartoon', picture: 'cartoon.svg' },
   { name: 'Pixel art', picture: 'pixel.png' },
   { name: 'Neon', picture: 'neon.svg' },
@@ -18,17 +17,15 @@ const STYLES: Choice[] = [
 ];
 
 type Props = {
-  kind: Kind;
   /** Leaves the choice to the team when true. */
   withTeam?: boolean;
   /** Receives the style in words, or nothing when the user left it open. */
   onChange: (style: string) => void;
 };
 
-export function StylePicker({ kind, withTeam = false, onChange }: Props) {
+export function StylePicker({ withTeam = false, onChange }: Props) {
   const [chosen, setChosen] = useState(withTeam ? TEAM : '');
-  const styles = STYLES.filter(({ only }) => !only || only === kind);
-  const choices = [...(withTeam ? [{ name: TEAM }] : []), ...styles, { name: OWN }];
+  const choices = [...(withTeam ? [{ name: TEAM }] : []), ...STYLES, { name: OWN }];
 
   const choose = (name: string) => {
     setChosen(name);

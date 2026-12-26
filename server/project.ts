@@ -33,7 +33,7 @@ export type Proposal = {
   screens: string[];
   /** Colours, type and mood, exact enough for the developers to follow. */
   look: string[];
-  /** Null until the design is done, and in specs from before the crew talked about styles. */
+  /** Games only. Null until the design is done, and in specs from before the crew talked about styles. */
   style: Style | null;
   stack: { part: string; choice: string; why: string }[];
   build: string[];
@@ -130,7 +130,7 @@ export type Project = {
   created: number;
   name: string;
   idea: string;
-  /** The art style picked on the first page. Null means the team chooses. */
+  /** Games only: the art style picked on the first page. Null means the team chooses. */
   style: string | null;
   findings: string[];
   proposal: Proposal | null;

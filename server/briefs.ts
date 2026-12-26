@@ -53,19 +53,17 @@ const GAME_RULES = `Rules for games:
 /** What differs between the kinds of project. */
 const KINDS: Record<
   Kind,
-  { thing: string; rules: string; usualStyle: string; owners: Partial<Record<DeveloperId, string>>; test: string }
+  { thing: string; rules: string; owners: Partial<Record<DeveloperId, string>>; test: string }
 > = {
   web: {
     thing: 'web app',
     rules: '',
-    usualStyle: 'clean and modern',
     owners: { front: 'what people see', back: 'data and logic' },
     test: 'Use it like a real person with the try_app tool: go through every feature in the proposal, wrong input, and a phone-sized screen.',
   },
   game: {
     thing: 'browser game',
     rules: `\n\n${GAME_RULES}`,
-    usualStyle: 'clean, colourful low-poly for 3D, and bold, simple cartoon shapes for 2D',
     owners: {
       gamedev: 'rules, movement, controls, screens and sound',
       art: 'how it looks and moves: characters, 3D models, backgrounds, effects',
@@ -78,9 +76,10 @@ const KINDS: Record<
 const list = (description: string) => z.array(z.string()).min(1).describe(description);
 const say = z.string();
 /** What the designer can promise. Update it whenever the crew gets a new way to make art. */
-const styleRules = (usual: string) => `The art style:
-- If they picked or described no style, choose one the crew makes well. Start from this: ${usual}. Then fit it
-  to the subject: a horror game is dark, a cooking app is warm.
+const STYLE_RULES = `The art style:
+- If they picked or described no style, choose one the crew makes well. Start from clean,
+  colourful low-poly for 3D, or bold, simple cartoon shapes for 2D. Then fit it to the subject: a horror
+  game is dark, a cooking game is warm.
 - The style the person asked for always wins over your own taste and over any default. Plan the look for it.
 - The crew makes all art in code or, for 3D games, in Blender. It has no image generator and can't use
   photos or artwork from elsewhere. Judge honestly how well it can make the style:
@@ -140,14 +139,14 @@ const brief = <Answer>(name: JobName, task: string, answer: z.ZodType<Answer>): 
 });
 
 function briefsFor(kind: Kind) {
-  const { thing, rules, owners, test, usualStyle } = KINDS[kind];
-  const styles = styleRules(usualStyle);
+  const { thing, rules, owners, test } = KINDS[kind];
   const isGame = kind === 'game';
+  const styleRules = isGame ? `\n\n${STYLE_RULES}` : '';
   const runs = `${HOW_APPS_RUN}${rules}${isGame ? `\n\n${CHOOSING_GODOT}` : ''}`;
   const workshop = `${WORKSHOP_RULES}${rules}`;
   const jobs = Object.entries(owners).map(([id, job]) => `${id}: ${job}`);
   const owner = z.enum(CREWS[kind].developers).describe(jobs.join('. '));
-  const design = isGame ? { play, screens, look, style } : { screens, look, style };
+  const design = isGame ? { play, screens, look, style } : { screens, look };
 
   const issues = z.array(
     z.object({
@@ -190,7 +189,7 @@ function briefsFor(kind: Kind) {
         isGame
           ? 'Design the game. Find the one action that is fun to repeat, and build everything on it. Keep the first version to what one person can finish playing in a few minutes. Then decide the look: give it a character of its own.'
           : 'Describe the screens, keeping the number of screens and steps low. Then decide the look: give it a character that suits the subject and the people using it, not a generic template.'
-      }\n\n${styles}`,
+      }${styleRules}`,
       z.object({ ...design, say }),
     ),
     opinion: brief(
@@ -205,7 +204,7 @@ function briefsFor(kind: Kind) {
     ),
     reply: brief(
       'reply',
-      `You are in the meeting, speaking for the team. Answer the person's latest messages. If they want something changed, change the proposal and keep every part of it consistent. If they choose another art style, update "style" and "look" together.\n\n${styles}`,
+      `You are in the meeting, speaking for the team. Answer the person's latest messages. If they want something changed, change the proposal and keep every part of it consistent.${isGame ? ' If they choose another art style, update "style" and "look" together.' : ''}${styleRules}`,
       z.object({
         reply: z.string().describe('Your answer to the person, one to three sentences'),
         proposal: z

@@ -23,10 +23,7 @@ import { useAction } from './useAction';
 
 const SPACE_PER_WORKER = 18;
 
-const USUAL_STYLES: Record<Kind, string> = {
-  web: 'The team usually goes for clean and modern, in colours that suit your idea.',
-  game: 'The team usually goes for clean low-poly in 3D, or bold cartoon shapes in 2D.',
-};
+const USUAL_STYLE = 'The team usually goes for clean low-poly in 3D, or bold cartoon shapes in 2D.';
 
 const KINDS: { kind: Kind; label: string; example: string }[] = [
   {
@@ -110,14 +107,15 @@ export function NewProject() {
                   A sentence or two is enough. The team shows you a spec before anything gets built.
                 </FieldDescription>
               </Field>
-              <Field>
-                <FieldLabel>Which art style do you want?</FieldLabel>
-                {/* The key starts over when the other kind has other styles. */}
-                <StylePicker key={kind} kind={kind} withTeam onChange={setStyle} />
-                <FieldDescription>
-                  {style ? 'The team tells you how well it can do this before anything gets built.' : USUAL_STYLES[kind]}
-                </FieldDescription>
-              </Field>
+              {kind === 'game' && (
+                <Field>
+                  <FieldLabel>Which art style do you want?</FieldLabel>
+                  <StylePicker withTeam onChange={setStyle} />
+                  <FieldDescription>
+                    {style ? 'The team tells you how well it can do this before anything gets built.' : USUAL_STYLE}
+                  </FieldDescription>
+                </Field>
+              )}
               <Accordion>
                 <AccordionItem>
                   <AccordionTrigger>Add a GitHub repository (optional)</AccordionTrigger>

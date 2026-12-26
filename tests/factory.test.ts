@@ -63,6 +63,19 @@ const reach = (stage: Stage) => vi.waitFor(() => expect(stageOf(project())).toBe
 const paceOf = (role: RoleId) => project().workers[role].pace;
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
 
+/** The crew's answers up to the meeting about a game. */
+function planGame(name: string, design: object) {
+  const { game } = BRIEFS;
+  special.set(game.research.answer, [{ name, findings: ['F'], say: 'Hi' }]);
+  special.set(game.spec.answer, [{ summary: 'S', features: ['F'], leftOut: [], say: 'S' }]);
+  special.set(game.buildPlan.answer, [{ stack: STACK, build: ['B'], say: 'P' }]);
+  special.set(game.design.answer, [design]);
+  special.set(game.opinion.answer, [
+    { agree: true, say: 'A' },
+    { agree: true, say: 'A' },
+  ]);
+}
+
 async function reachDemo(repo?: RepoChoice) {
   const id = await factory.create('web', 'An idea', { repo });
   await reach('meeting');
@@ -146,15 +159,17 @@ test('a message in the meeting updates the spec', async () => {
 
 test('the team says how well it can do your art style, and you can take the closest one', async () => {
   const anime = { wanted: 'Anime', chosenBy: 'person', fit: 'weak', why: 'Faces will look simple.', closest: 'Bold cartoon' };
-  special.set(BRIEFS.web.design.answer, [{ screens: ['Home'], look: ['Big eyes'], style: anime, say: 'Hm' }]);
+  planGame('Fish', { play: ['Fish'], screens: ['Lake'], look: ['Big eyes'], style: anime, say: 'Hm' });
   const cartoon = { wanted: 'Bold cartoon', chosenBy: 'person', fit: 'strong', why: 'Clean shapes.', closest: '' };
-  const { proposal } = usual().get(BRIEFS.web.reply.answer) as { proposal: object };
-  special.set(BRIEFS.web.reply.answer, [{ reply: 'Done', proposal: { ...proposal, look: ['Thick lines'], style: cartoon } }]);
+  special.set(BRIEFS.game.reply.answer, [
+    { reply: 'Done', proposal: { look: ['Thick lines'], style: cartoon } },
+    { reply: 'Sure', proposal: null },
+  ]);
 
-  const id = await factory.create('web', 'A shop', { style: 'Anime' });
+  const id = await factory.create('game', 'A fishing game', { style: 'Anime' });
   await reach('meeting');
   const asked = 'The art style they picked: Anime';
-  expect(jobs.find(({ role }) => role === 'design')!.prompt).toContain(asked);
+  expect(jobs.find(({ role }) => role === 'gamedesign')!.prompt).toContain(asked);
   expect(project().proposal!.style).toEqual(anime);
   factory.send(id, 'Let’s use the closest style instead: Bold cartoon');
   await vi.waitFor(() => expect(hasUnread(project())).toBe(false));
@@ -164,9 +179,16 @@ test('the team says how well it can do your art style, and you can take the clos
   // The style in the spec counts now, not the first pick.
   expect(jobs.at(-1)!.prompt).not.toContain(asked);
   frozen = 'cto';
-  await factory.approve(id, project().version);
+  await factory.approve(id, 2);
   const spec = readFileSync(join(project().folder!, 'SPEC.md'), 'utf8');
   expect(spec).toContain('- Art style: Bold cartoon');
+});
+
+test('web apps have no art style to choose', async () => {
+  await factory.create('web', 'An idea');
+  await reach('meeting');
+  expect(project().proposal!.style).toBeNull();
+  expect(jobs.map(({ prompt }) => prompt).join()).not.toContain('The art style:');
 });
 
 test('a note sent early is answered before you approve', async () => {
@@ -353,14 +375,7 @@ test('the GitHub account follows the repository unless you pick one', () => {
 test('a game gets its own crew, rules and frozen time', async () => {
   const { game } = BRIEFS;
   const design = { play: ['Jump'], screens: ['Start'], look: ['Neon'], say: 'Fun' };
-  special.set(game.research.answer, [{ name: 'Cave Run', findings: ['F'], say: 'Hi' }]);
-  special.set(game.spec.answer, [{ summary: 'S', features: ['F'], leftOut: [], say: 'S' }]);
-  special.set(game.buildPlan.answer, [{ stack: STACK, build: ['B'], say: 'P' }]);
-  special.set(game.design.answer, [design]);
-  special.set(game.opinion.answer, [
-    { agree: true, say: 'A' },
-    { agree: true, say: 'A' },
-  ]);
+  planGame('Cave Run', design);
   const tasks = [{ title: 'first jump', details: 'D', owner: 'gamedev' }];
   special.set(game.splitWork.answer, [{ image: GODOT_IMAGE, tasks, say: 'Go' }]);
   special.set(game.test.answer, [{ issues: [], say: 'Fun' }]);
@@ -382,14 +397,7 @@ test('a game gets its own crew, rules and frozen time', async () => {
 
 test('the Technical Artist makes 3D models, and only for Godot games', async () => {
   const { game } = BRIEFS;
-  special.set(game.research.answer, [{ name: 'Fox Run', findings: ['F'], say: 'Hi' }]);
-  special.set(game.spec.answer, [{ summary: 'S', features: ['F'], leftOut: [], say: 'S' }]);
-  special.set(game.buildPlan.answer, [{ stack: STACK, build: ['B'], say: 'P' }]);
-  special.set(game.design.answer, [{ play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' }]);
-  special.set(game.opinion.answer, [
-    { agree: true, say: 'A' },
-    { agree: true, say: 'A' },
-  ]);
+  planGame('Fox Run', { play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' });
   const tasks = [
     { title: 'first run', details: 'D', owner: 'gamedev' },
     { title: 'the fox', details: 'D', owner: 'art' },

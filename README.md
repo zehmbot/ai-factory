@@ -3,9 +3,9 @@
 A pixel-art office where a crew of Claude agents turns your idea into a
 working web app or browser game.
 
-1. **You describe an idea**, pick web app or game, and choose an art style or leave it to the team. The right crew researches it, writes a spec, and discusses which stack fits.
-2. **You approve the spec and the stack** in the meeting room, or ask for changes. The team says
-   honestly how well it can make the art style, and you can still change it.
+1. **You describe an idea** and pick web app or game. For a game you also choose an art style, or leave it to the team. The right crew researches it, writes a spec, and discusses which stack fits.
+2. **You approve the spec and the stack** in the meeting room, or ask for changes. For a game, the
+   team says honestly how well it can make the art style, and you can still change it.
 3. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
 4. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there
