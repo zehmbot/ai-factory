@@ -14,6 +14,7 @@ import { GODOT_IMAGE, WINDOWS_BUILDS } from './godot.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
+import { Paces } from './paces.ts';
 import {
   hasUnread,
   stageOf,
@@ -67,6 +68,7 @@ export class Factory {
   readonly #runs = new Map<string, Run>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
   readonly #desks: Desks;
+  readonly #paces: Paces;
   #settings: Settings;
   #energy: Energy | null = null;
   #change = Promise.withResolvers<void>();
@@ -80,6 +82,7 @@ export class Factory {
     this.#outside = outside;
     this.#db = new DatabaseSync(join(data, 'factory.db'));
     this.#db.exec('create table if not exists project (id text primary key, data text not null)');
+    this.#paces = new Paces(this.#db);
     for (const row of this.#db.prepare('select data from project').all()) {
       const p = upgrade(JSON.parse(String(row.data)));
       this.#projects.set(p.id, p);
@@ -467,7 +470,7 @@ export class Factory {
     p: Project,
     role: RoleId,
     doing: string,
-    { task, answer }: Brief<Answer>,
+    { name, task, answer }: Brief<Answer>,
     signal: AbortSignal,
     kit?: Kit,
   ) {
@@ -477,14 +480,17 @@ export class Factory {
     };
     const work = async () => {
       signal.throwIfAborted();
-      show('working', doing);
+      const effort = this.#settings.effort[role];
+      setWorker(p, role, 'working', doing);
+      p.workers[role].pace = this.#paces.start({ kind: p.kind, role, name, effort });
+      this.#save(p);
       try {
         return await this.#outside.runWorker({
           role,
           prompt: writePrompt(p, task),
           answer,
           cwd: this.#data,
-          effort: this.#settings.effort[role],
+          effort,
           kit,
           signal,
           onActivity: (text) => show('working', text),
@@ -502,6 +508,8 @@ export class Factory {
   }
 
   #finish(p: Project, role: RoleId, say: string, done: string) {
+    const { pace } = p.workers[role];
+    if (pace) this.#paces.finish(p.kind, role, pace);
     setWorker(p, role, 'done', done);
     p.chat.push({ who: role, text: say });
     this.#save(p);
@@ -561,9 +569,9 @@ const placeOf = ({ id, folder, build }: Project): Place => ({
   image: build!.image,
 });
 
-function forTask(kind: Kind, { title, details }: Task): Brief<{ say: string }> {
+function forTask(kind: Kind, { kind: change, title, details }: Task): Brief<{ say: string }> {
   const { task, answer } = BRIEFS[kind].buildTask;
-  return { task: `${title}\n${details}\n\n${task}`, answer };
+  return { name: change === 'fix' ? 'fix' : 'build', task: `${title}\n${details}\n\n${task}`, answer };
 }
 
 /** One job with several fixes costs far less of the Claude plan than several jobs. */

@@ -8,6 +8,7 @@ import { lookAt, NAMES, needsYou } from './crew';
 import { OfficeFloor } from './floor/OfficeFloor';
 import { ProjectPage } from './ProjectPage';
 import { meetingOf } from './route';
+import { TimeDetails } from './TimeLeft';
 
 export function Office({ project }: { project: Project }) {
   const [selected, setSelected] = useState<RoleId | null>(null);
@@ -30,7 +31,7 @@ export function Office({ project }: { project: Project }) {
 }
 
 function WorkerCard({ project, id, onClose }: { project: Project; id: RoleId; onClose: () => void }) {
-  const { doing, log } = lookAt(project, id);
+  const { doing, log, pace } = lookAt(project, id);
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     addEventListener('keydown', closeOnEscape);
@@ -53,6 +54,11 @@ function WorkerCard({ project, id, onClose }: { project: Project; id: RoleId; on
           </Button>
         </CardAction>
       </CardHeader>
+      {pace && (
+        <CardContent className="border-t pt-3">
+          <TimeDetails pace={pace} />
+        </CardContent>
+      )}
       {log.length > 1 && (
         <CardContent className="flex min-h-0 flex-col gap-2 overflow-y-auto border-t pt-3">
           <h3 className="font-medium">What they did</h3>

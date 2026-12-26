@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/clawd.svg" />
     <title>AI factory</title>
+    <script>
+      // Runs before anything is drawn, so a dark page never flashes white.
+      const theme = localStorage.getItem('theme');
+      const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', theme ? theme === 'dark' : prefersDark);
+    </script>
   </head>
   <body>
     <div id="root"></div>

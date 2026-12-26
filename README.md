@@ -53,6 +53,7 @@ interface, the Claude Agent SDK for the workers, and SQLite for saved projects.
 | `server/records.ts` | Creates and upgrades saved projects, and writes `SPEC.md` |
 | `server/briefs.ts` | What each worker is asked, and the shape of the answer |
 | `server/worker.ts` | Runs one worker with its own model and effort |
+| `server/paces.ts` | Remembers how long jobs take, to estimate the time left |
 | `server/settings.ts` | What you can change on the Settings page |
 | `server/kit.ts` | The tools a worker gets, and the walls around them |
 | `server/workshop.ts` | Runs the crew's code in Docker |

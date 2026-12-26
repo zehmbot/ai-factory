@@ -7,11 +7,12 @@ import {
   Moon,
   Plus,
   Settings,
+  Sun,
   TriangleAlert,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Progress } from '@/components/ui/progress';
 import {
   Sidebar,
@@ -30,6 +31,7 @@ import type { Kind } from '../../server/crews.ts';
 import type { Energy, Project } from '../../server/project.ts';
 import { clock, needsYou, shortStatus, type Status } from './crew';
 import { meetingOf, NEW_PROJECT, officeOf, SETTINGS } from './route';
+import { isDark, setDark } from './theme';
 
 type Props = {
   projects: Project[];
@@ -94,6 +96,7 @@ export function AppSidebar({ projects, current, inSettings, energy }: Props) {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <ThemeItem />
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Settings"
@@ -109,6 +112,23 @@ export function AppSidebar({ projects, current, inSettings, energy }: Props) {
         {energy && <EnergyBar {...energy} />}
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+function ThemeItem() {
+  const [dark, setShown] = useState(isDark);
+  const label = dark ? 'Light mode' : 'Dark mode';
+  const change = () => {
+    setDark(!dark);
+    setShown(!dark);
+  };
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton tooltip={label} onClick={change}>
+        {dark ? <Sun /> : <Moon />}
+        <span>{label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   );
 }
 

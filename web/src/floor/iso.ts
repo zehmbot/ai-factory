@@ -7,6 +7,9 @@
 type Shades = { top: number; left: number; right: number };
 
 const PAGE = [250, 248, 244] as const;
+const DARK_PAGE = [24, 22, 28] as const;
+/** How much of its red, green and blue a thing keeps at night, unless it glows. */
+const MOONLIGHT = [0.84, 0.8, 0.88] as const;
 const NEAR_EDGE = 7;
 
 const pack = ([r, g, b]: readonly number[]) => (255 << 24) | (b! << 16) | (g! << 8) | r!;
@@ -14,15 +17,18 @@ const parse = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i,
 const mix = (color: readonly number[], other: readonly number[], amount: number) =>
   color.map((c, i) => Math.round(c + (other[i]! - c) * amount));
 
+const inMoonlight = (color: readonly number[]) => color.map((c, i) => Math.round(c * MOONLIGHT[i]!));
+
 const WHITE = [255, 255, 255];
 const SHADOW = [58, 38, 44];
 
 const shadesOf = new Map<string, Shades>();
-function shade(color: string, faded: boolean, glowing: boolean) {
-  const key = `${color}${faded}${glowing}`;
+function shade(color: string, faded: boolean, glowing: boolean, night: boolean) {
+  const key = `${color}${faded}${glowing}${night}`;
   let shades = shadesOf.get(key);
   if (!shades) {
-    const base = faded ? mix(parse(color), PAGE, 0.5) : parse(color);
+    const lit = night && !glowing ? inMoonlight(parse(color)) : parse(color);
+    const base = faded ? mix(lit, night ? DARK_PAGE : PAGE, 0.5) : lit;
     const [light, dark] = glowing ? [0, 0] : [0.16, 0.2];
     shades = { top: pack(mix(base, WHITE, light)), left: pack(base), right: pack(mix(base, SHADOW, dark)) };
     shadesOf.set(key, shades);
@@ -42,6 +48,7 @@ export class Iso {
   readonly image: ImageData;
   /** Set while drawing things that are not in use right now. */
   faded = false;
+  #night = false;
   readonly #pixels: Uint32Array;
   readonly #depth: Float32Array;
   readonly #width: number;
@@ -57,7 +64,13 @@ export class Iso {
     this.#origin = origin;
   }
 
-  clear() {
+  get night() {
+    return this.#night;
+  }
+
+  /** Starts a new picture, by day or by night. */
+  clear(night: boolean) {
+    this.#night = night;
     this.#pixels.fill(0);
     this.#depth.fill(-Infinity);
   }
@@ -66,7 +79,7 @@ export class Iso {
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, glowing = false) {
     const [x0, y0, z0] = [Math.round(x), Math.round(y), Math.round(z)];
     const [x1, y1, z1] = [x0 + w, y0 + h, z0 + d];
-    const shades = shade(color, this.faded, glowing);
+    const shades = shade(color, this.faded, glowing, this.#night);
     for (let i = x0; i < x1; i++) this.#column(i - z1, (i + z1) >> 1, y0, y1, i + z1, shades.left);
     for (let k = z0; k < z1; k++) this.#column(x1 - k - 1, (x1 + k) >> 1, y0, y1, x1 + k, shades.right);
     for (let sx = x0 - z1; sx < x1 - z0; sx++) {

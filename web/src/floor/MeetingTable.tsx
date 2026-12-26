@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { guestsOf, hasUnread, isMeeting, type Project } from '../../../server/project.ts';
 import type { Seat } from '../../../server/crews.ts';
 import { SEAT_NAMES } from '../crew';
+import { isDark } from '../theme';
 import { badge } from './badge';
 import { MEETING_HEIGHT, MeetingScene, namePlace, type Meeting } from './meeting-scene';
 
@@ -51,7 +52,7 @@ export function MeetingTable({ project }: { project: Project }) {
     function paint() {
       if (document.hidden) return;
       const t = calm.matches ? STILL_FRAME : Math.floor(Date.now() / FRAME_MS) % 100_000;
-      context.putImageData(scene.draw(t, latest.current), 0, 0);
+      context.putImageData(scene.draw(t, latest.current, isDark()), 0, 0);
     }
     paint();
     const timer = setInterval(paint, FRAME_MS);

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
 import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
-import type { Project } from './project.ts';
+import type { JobName, Project } from './project.ts';
 
 const HOUSE_RULES = `House rules:
 - You work in a small software factory. The person you work for is not a specialist.
@@ -104,9 +104,10 @@ const image = z
   .regex(/^[a-z0-9]+([._-][a-z0-9]+)*:[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
   .describe('An official Docker image with a version, such as python:3.14 or node:24');
 
-export type Brief<Answer> = { task: string; answer: z.ZodType<Answer> };
+export type Brief<Answer> = { name: JobName; task: string; answer: z.ZodType<Answer> };
 
-const brief = <Answer>(task: string, answer: z.ZodType<Answer>): Brief<Answer> => ({
+const brief = <Answer>(name: JobName, task: string, answer: z.ZodType<Answer>): Brief<Answer> => ({
+  name,
   task,
   answer,
 });
@@ -137,6 +138,7 @@ function briefsFor(kind: Kind) {
 
   return {
     research: brief(
+      'research',
       `Find out which ${thing}s like this already exist, and what people love and complain about. Do at most three web searches. Report only what helps decide what to build.`,
       z.object({
         name: z.string().describe('A short project name, two or three words'),
@@ -145,28 +147,34 @@ function briefsFor(kind: Kind) {
       }),
     ),
     spec: brief(
+      'spec',
       `Write the proposal for the first version, using the research.${isGame ? ' Every game here gets simple sound with a mute button, a pause and a quick restart, so never list those as left out.' : ''}`,
       z.object({ summary, features, leftOut, say }),
     ),
     buildPlan: brief(
+      'plan',
       `Choose the stack and the build steps. There is no default stack: pick what fits this project best, and prefer few, well-known parts.\n\n${runs}`,
       z.object({ stack, build, say }),
     ),
     design: brief(
+      'design',
       isGame
         ? 'Design the game. Find the one action that is fun to repeat, and build everything on it. Keep the first version to what one person can finish playing in a few minutes. Then decide the look: give it a character of its own.'
         : 'Describe the screens, keeping the number of screens and steps low. Then decide the look: give it a character that suits the subject and the people using it, not a generic template.',
       z.object({ ...design, say }),
     ),
     opinion: brief(
+      'opinion',
       `The CTO proposed a stack. You will build with it. Say whether you agree from your side of the work. Disagree only if something else is clearly better for this project, and name it.\n\n${runs}`,
       z.object({ agree: z.boolean(), say }),
     ),
     settleStack: brief(
+      'settle',
       `A developer disagreed with your stack. Weigh what they said, make the final choice, and explain it.\n\n${runs}`,
       z.object({ stack, build, say }),
     ),
     reply: brief(
+      'reply',
       "You are in the meeting, speaking for the team. Answer the person's latest messages. If they want something changed, change the proposal and keep every part of it consistent.",
       z.object({
         reply: z.string().describe('Your answer to the person, one to three sentences'),
@@ -177,22 +185,27 @@ function briefsFor(kind: Kind) {
       }),
     ),
     splitWork: brief(
+      'split',
       `The proposal is approved. Split the work into as few tasks as it needs, one to six, built one after another. Something tiny is one task. Build only what the proposal lists. The first task makes the smallest version that starts${isGame ? ' and can be played' : ''}. Each later task adds something a person can see working. Choose the Docker image for the approved stack.\n\n${runs}\n\n${WORKSHOP_RULES}`,
       z.object({ image, tasks: tasks.min(1), say }),
     ),
     buildTask: brief(
+      'build',
       `Build your task, then check that it works by ${isGame ? 'playing' : 'using'} it.\n\n${workshop}`,
       z.object({ say: z.string().describe('What works now, in one plain sentence') }),
     ),
     test: brief(
+      'test',
       `The ${thing} is running. ${test} Run test.sh too. Report only what is broken, confusing, or doesn't follow the proposal, not ideas for later. ${RECHECK}\n\n${workshop}`,
       z.object({ issues, say }),
     ),
     review: brief(
+      'review',
       `Read the code. Report only what must be fixed before a person relies on it: bugs, security holes, lost data, or code the next developer could not follow. Style is not a reason. ${RECHECK}`,
       z.object({ issues, say }),
     ),
     demoReply: brief(
+      'demoReply',
       `The person is trying the ${thing} and wrote to you. Answer their latest messages. If something should change, turn it into as few tasks as possible. Otherwise leave the tasks empty.`,
       z.object({
         reply: z.string().describe('Your answer to the person, one to three sentences'),

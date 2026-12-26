@@ -5,6 +5,8 @@ import { CREWS, type RoleId } from '../../../server/crews.ts';
 import { guestsOf, isMeeting, type Project } from '../../../server/project.ts';
 import { lookAt, NAMES, needsYou, SEAT_NAMES, type Mood } from '../crew';
 import { meetingOf } from '../route';
+import { isDark } from '../theme';
+import { TimeLeft } from '../TimeLeft';
 import { badge } from './badge';
 import { CORNER } from './desks';
 import { OfficeScene, PICTURE, projectToPicture, type Situation } from './office-scene';
@@ -50,7 +52,7 @@ export function OfficeFloor({ project, selected, onSelect }: Props) {
       scene.situation = situation.current;
       if (calm.matches) scene.settle();
       const t = calm.matches ? STILL_FRAME : Math.floor(Date.now() / FRAME_MS) % 100_000;
-      context.putImageData(scene.draw(t), 0, 0);
+      context.putImageData(scene.draw(t, isDark()), 0, 0);
     }
     paint();
     const timer = setInterval(paint, FRAME_MS);
@@ -99,7 +101,7 @@ export function OfficeFloor({ project, selected, onSelect }: Props) {
 type CornerProps = { project: Project; id: RoleId; pixel: number; isSelected: boolean; onSelect: () => void };
 
 function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
-  const { mood, doing } = lookAt(project, id);
+  const { mood, doing, pace } = lookAt(project, id);
   const { x, z } = cornerOf(project.kind, id);
   const speaks = mood === 'working' || mood === 'stuck';
   return (
@@ -113,6 +115,11 @@ function Corner({ project, id, pixel, isSelected, onSelect }: CornerProps) {
           )}
           style={at(x + 20, 26, z + 14, pixel)}>
           <span className="line-clamp-2 wrap-anywhere">{doing}</span>
+          {pace && (
+            <span className="block font-normal text-muted-foreground">
+              <TimeLeft pace={pace} />
+            </span>
+          )}
         </p>
       )}
       <button

@@ -43,6 +43,8 @@ export const newProject = (kind: Kind, idea: string): Project => ({
 export function upgrade(saved: Project): Project {
   const blank = newProject('web', saved.idea);
   const p = { ...blank, ...saved, workers: { ...blank.workers, ...saved.workers } };
+  // Whoever was working when the factory closed starts that job again.
+  for (const worker of Object.values(p.workers)) delete worker.pace;
   if (p.proposal) {
     p.proposal = { ...p.proposal, look: p.proposal.look ?? [], play: p.proposal.play ?? [] };
   }
@@ -61,9 +63,9 @@ function workingTitle(idea: string) {
 }
 
 export function setWorker(p: Project, role: RoleId, status: Worker['status'], text: string) {
-  const { log } = p.workers[role];
+  const { log, pace } = p.workers[role];
   const newLog = log.at(-1) === text ? log : [...log, text].slice(-MAX_LOG);
-  p.workers[role] = { status, doing: text, log: newLog };
+  p.workers[role] = { status, doing: text, log: newLog, pace: status === 'working' ? pace : undefined };
 }
 
 export function specFile({ name, idea, proposal, findings }: Project) {

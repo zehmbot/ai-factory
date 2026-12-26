@@ -59,6 +59,7 @@ const fakeWorker: RunWorker = async <Answer>(job: Parameters<RunWorker>[0]) => {
 
 const project = (from = factory) => from.snapshot().projects[0]!;
 const reach = (stage: Stage) => vi.waitFor(() => expect(stageOf(project())).toBe(stage));
+const paceOf = (role: RoleId) => project().workers[role].pace;
 const timesAsked = (role: RoleId) => jobs.filter((job) => job.role === role).length;
 
 async function reachDemo(repo?: RepoChoice) {
@@ -251,6 +252,31 @@ test('unfinished work continues after a restart', async () => {
   await reach('meeting');
   expect(project()).toMatchObject({ id, problem: null });
   expect(timesAsked('research')).toBe(1);
+});
+
+test('estimates start as guesses, then come from finished jobs', async () => {
+  frozen = 'research';
+  const first = await factory.create('web', 'An idea');
+  await vi.waitFor(() => expect(paceOf('research')).toMatchObject({ name: 'research', isGuess: true }));
+  expect(paceOf('pm')).toBeUndefined();
+  await factory.delete(first);
+
+  frozen = null;
+  for (let i = 0; i < 5; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- one project after another
+    const id = await factory.create('web', 'An idea');
+    // oxlint-disable-next-line no-await-in-loop
+    await reach('meeting');
+    expect(paceOf('research')).toBeUndefined();
+    // oxlint-disable-next-line no-await-in-loop
+    await factory.delete(id);
+  }
+
+  frozen = 'research';
+  await factory.create('web', 'An idea');
+  await vi.waitFor(() => expect(paceOf('research')?.isGuess).toBe(false));
+  expect(paceOf('research')!.before).toHaveLength(5);
+  expect(Math.max(...paceOf('research')!.before)).toBeLessThan(2);
 });
 
 test('only two workers work at once', async () => {

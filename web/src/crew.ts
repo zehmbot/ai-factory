@@ -1,5 +1,5 @@
 import { CREWS, type Kind, type RoleId, type Seat } from '../../server/crews.ts';
-import { guestsOf, hasUnread, isMeeting, stageOf, type Project } from '../../server/project.ts';
+import { guestsOf, hasUnread, isMeeting, stageOf, type Pace, type Project } from '../../server/project.ts';
 
 export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
@@ -39,10 +39,10 @@ export const THINGS: Record<Kind, string> = { web: 'app', game: 'game' };
 export type Mood = Project['workers'][RoleId]['status'] | 'away';
 
 /** What a worker's office shows right now. */
-export function lookAt(p: Project, id: RoleId): { mood: Mood; doing: string; log: string[] } {
-  const { status, doing, log } = p.workers[id];
+export function lookAt(p: Project, id: RoleId): { mood: Mood; doing: string; log: string[]; pace?: Pace } {
+  const { status, doing, log, pace } = p.workers[id];
   if (isMeeting(p) && guestsOf(p).includes(id)) return { mood: 'away', doing: 'In the meeting room', log };
-  return { mood: status, doing: doing || 'Waiting for their turn', log };
+  return { mood: status, doing: doing || 'Waiting for their turn', log, pace };
 }
 
 export const needsYou = (p: Project) => isMeeting(p) && !hasUnread(p) && !p.problem;

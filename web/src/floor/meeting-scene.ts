@@ -4,7 +4,7 @@ import type { Seat } from '../../../server/crews.ts';
 import { DARK_WOOD, GREY, INK, NIGHT, ORANGE, PALE, SUN, WHITE, WOOD } from '../art/pixels';
 import { plant } from './desks';
 import { Iso, projectFrom } from './iso';
-import { CHAIR_HEIGHT, COLORS, drawChair, drawLeftWindows, drawRoom } from './room';
+import { CHAIR_HEIGHT, colorsOf, drawChair, drawLeftWindows, drawRoom } from './room';
 import { drawWorker, type Pose } from './worker';
 
 const SEAT_WIDTH = 19;
@@ -55,10 +55,10 @@ export class MeetingScene {
     this.#iso = new Iso(width, MEETING_HEIGHT, originOf(width));
   }
 
-  draw(t: number, { seats, teamIsHere, speaker, isAnswering }: Meeting) {
+  draw(t: number, { seats, teamIsHere, speaker, isAnswering }: Meeting, night = false) {
     const iso = this.#iso;
     const { far, size } = ROOM;
-    iso.clear();
+    iso.clear(night);
     drawRoom(iso, far, far, size, size, ROOM.wall);
     drawLeftWindows(iso, t, 0, size, far);
     this.#drawScreen(teamIsHere);
@@ -86,7 +86,7 @@ export class MeetingScene {
   #drawTable(guests: number) {
     const iso = this.#iso;
     const { width, depth, height } = TABLE;
-    iso.box(-17, -1, -17, width + 26, 1, depth + 32, COLORS.rug);
+    iso.box(-17, -1, -17, width + 26, 1, depth + 32, colorsOf(iso).rug);
     iso.box(0, height - 2, 0, width, 2, depth, WOOD);
     for (const x of [3, width - 6]) for (const z of [3, depth - 6]) iso.box(x, 0, z, 3, height - 2, 3, DARK_WOOD);
     for (let i = 0; i < guests; i++) {

@@ -46,10 +46,39 @@ export type Build = {
   pictureAt: number | null;
 };
 
+export type JobName =
+  | 'research'
+  | 'spec'
+  | 'plan'
+  | 'design'
+  | 'opinion'
+  | 'settle'
+  | 'reply'
+  | 'split'
+  | 'build'
+  | 'fix'
+  | 'test'
+  | 'review'
+  | 'demoReply';
+
+/** What is known about how long a running job will take. */
+export type Pace = {
+  name: JobName;
+  effort: Effort;
+  /** In milliseconds, like Date.now(). */
+  started: number;
+  /** How many seconds jobs like this took before, shortest first. */
+  before: number[];
+  /** This worker hasn't finished enough jobs like this to know. */
+  isGuess: boolean;
+};
+
 export type Worker = {
   status: 'idle' | 'working' | 'done' | 'stuck';
   doing: string;
   log: string[];
+  /** Only while they are on a job. */
+  pace?: Pace;
 };
 
 /** `account` is a GitHub account signed in on this PC, or null for the one `accountFor` picks. */

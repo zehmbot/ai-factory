@@ -7,7 +7,7 @@ import { CORNER, drawCorner, plant } from './desks';
 import { Iso, projectFrom } from './iso';
 import { cornerOf, deskSeat, ROOM, TABLE, tableSeat, tableStart, yourSeat, type Spot } from './plan';
 import {
-  CHAIR_HEIGHT, COLORS, drawChair, drawLeftWindows, drawRightWindows, drawRoom, WALL_HEIGHT, WALL_THICKNESS,
+  CHAIR_HEIGHT, colorsOf, drawChair, drawLeftWindows, drawRightWindows, drawRoom, WALL_HEIGHT, WALL_THICKNESS,
 } from './room';
 import { drawWorker } from './worker';
 
@@ -55,9 +55,9 @@ export class OfficeScene {
   }
 
   /** Draws moment `t` and lets everyone take a step. */
-  draw(t: number) {
+  draw(t: number, night = false) {
     const iso = this.#iso;
-    iso.clear();
+    iso.clear(night);
     this.#drawRoom(t);
     this.#drawTable();
     for (const [i, id] of this.#roles.entries()) this.#drawDesk(id, t + i * 5);
@@ -117,10 +117,11 @@ export class OfficeScene {
     const iso = this.#iso;
     const { x, z } = cornerOf(this.#kind, id);
     const mood = this.#situation.moods[id];
-    const rugs: Partial<Record<Mood, string>> = { working: COLORS.busyRug, stuck: COLORS.stuckRug };
+    const { rug, busyRug, stuckRug } = colorsOf(iso);
+    const rugs: Partial<Record<Mood, string>> = { working: busyRug, stuck: stuckRug };
     const busy = mood === 'working';
     iso.faded = mood === 'idle' || mood === 'away';
-    iso.box(x - 1, -1, z + 10, CORNER + 2, 1, CORNER - 3, rugs[mood] ?? COLORS.rug);
+    iso.box(x - 1, -1, z + 10, CORNER + 2, 1, CORNER - 3, rugs[mood] ?? rug);
     drawCorner(iso, id, x, z, busy ? t : 60, busy);
     iso.faded = false;
   }
@@ -138,7 +139,7 @@ export class OfficeScene {
     const iso = this.#iso;
     const x = tableStart(this.#kind);
     const { length, depth, z } = TABLE;
-    iso.box(x - 16, -1, z - 15, length + 24, 1, depth + 22, COLORS.rug);
+    iso.box(x - 16, -1, z - 15, length + 24, 1, depth + 22, colorsOf(iso).rug);
     for (let i = 0; i < 6; i++) {
       const seat = tableSeat(this.#kind, i);
       drawChair(iso, seat.x, seat.z, 'left');

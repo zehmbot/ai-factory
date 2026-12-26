@@ -12,11 +12,12 @@ import { createProject } from './api';
 import { KIND_ICONS } from './AppSidebar';
 import { drawClawd } from './art/clawd';
 import { PixelCanvas } from './art/PixelCanvas';
-import { FLOOR, WALL, WHITE } from './art/pixels';
+import { FLOOR, NIGHT, NIGHT_WALL, WALL, WHITE } from './art/pixels';
 import { ErrorText } from './ErrorText';
 import { Page } from './Page';
 import { NO_REPO, RepoField } from './RepoField';
 import { officeOf } from './route';
+import { isDark } from './theme';
 import { useAction } from './useAction';
 
 const SPACE_PER_WORKER = 18;
@@ -128,8 +129,8 @@ function Crew({ kind }: { kind: Kind }) {
       height={30}
       label="Your crew, lined up and ready"
       draw={(r, w, t) => {
-        r(0, 0, w, 24, WALL);
-        r(0, 23, w, 1, WHITE);
+        r(0, 0, w, 24, isDark() ? NIGHT_WALL : WALL);
+        r(0, 23, w, 1, isDark() ? NIGHT : WHITE);
         r(0, 24, w, 6, FLOOR);
         const left = (w - roles.length * SPACE_PER_WORKER) / 2 + 1;
         roles.forEach((who, i) =>

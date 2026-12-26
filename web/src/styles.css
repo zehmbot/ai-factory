@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/jetbrains-mono";
 
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
     --color-clawd: var(--clawd);
     --font-heading: var(--font-mono);
@@ -44,6 +46,7 @@
 
 /* shadcn's preset b1Q240, on its warm Stone greys, with an orange that keeps white text readable. */
 :root {
+    color-scheme: light;
     /* Clawd's own orange, for icons and small accents. */
     --clawd: #d97757;
     --background: oklch(1 0 0);
@@ -75,6 +78,32 @@
     --sidebar-ring: oklch(0.709 0.01 56.26);
 }
 
+.dark {
+    color-scheme: dark;
+    --background: oklch(0.147 0.004 49.25);
+    --foreground: oklch(0.985 0.001 106.42);
+    --card: oklch(0.19 0.005 52);
+    --card-foreground: oklch(0.985 0.001 106.42);
+    --popover: oklch(0.216 0.006 56.04);
+    --popover-foreground: oklch(0.985 0.001 106.42);
+    --secondary: oklch(0.268 0.007 34.3);
+    --secondary-foreground: oklch(0.985 0.001 106.42);
+    --muted: oklch(0.268 0.007 34.3);
+    --muted-foreground: oklch(0.709 0.01 56.26);
+    --accent: oklch(0.268 0.007 34.3);
+    --accent-foreground: oklch(0.985 0.001 106.42);
+    --destructive: oklch(0.704 0.191 22.22);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 18%);
+    --ring: oklch(0.553 0.013 58.07);
+    --sidebar: oklch(0.19 0.005 52);
+    --sidebar-foreground: oklch(0.985 0.001 106.42);
+    --sidebar-accent: oklch(0.268 0.007 34.3);
+    --sidebar-accent-foreground: oklch(0.985 0.001 106.42);
+    --sidebar-border: oklch(1 0 0 / 12%);
+    --sidebar-ring: oklch(0.553 0.013 58.07);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -93,6 +122,6 @@
   }
   ::selection {
     background: var(--clawd);
-    color: var(--foreground);
+    color: #1c1917;
   }
 }
