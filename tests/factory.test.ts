@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BRIEFS } from '../server/briefs.ts';
 import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
+import { GODOT_IMAGE } from '../server/godot.ts';
 import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
@@ -79,7 +80,7 @@ beforeEach(() => {
     runWorker: fakeWorker,
     workshop: {
       prepare: vi.fn(async () => {}),
-      run: vi.fn(async () => ''),
+      run: vi.fn(async () => ({ ok: true, output: '' })),
       start: vi.fn(async () => 'http://127.0.0.1:1'),
       open: vi.fn(async () => 'http://127.0.0.1:1'),
       remove: vi.fn(async () => {}),
@@ -288,7 +289,7 @@ test('a game gets its own crew, rules and frozen time', async () => {
     { agree: true, say: 'A' },
   ]);
   const tasks = [{ title: 'first jump', details: 'D', owner: 'gamedev' }];
-  special.set(game.splitWork.answer, [{ image: 'node:24', tasks, say: 'Go' }]);
+  special.set(game.splitWork.answer, [{ image: GODOT_IMAGE, tasks, say: 'Go' }]);
   special.set(game.test.answer, [{ issues: [], say: 'Fun' }]);
   special.set(game.review.answer, [{ issues: [], say: 'Clean' }]);
 
@@ -301,6 +302,9 @@ test('a game gets its own crew, rules and frozen time', async () => {
   expect(outside.openBrowser).toHaveBeenCalledWith(expect.any(String), { frozen: true });
   expect(jobs.map((job) => job.role)).not.toContain('front');
   expect(jobs[0]!.prompt).toContain('browser game');
+  expect(jobs.at(-1)!.prompt).toContain('How Godot games work here');
+  expect(project().build!.windowsGame).toBe('cave-run.exe');
+  expect(() => factory.windowsGameFile(id)).toThrow('no Windows game');
 });
 
 test('settings apply at once and are remembered', async () => {

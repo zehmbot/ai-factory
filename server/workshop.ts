@@ -3,6 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { command } from './command.ts';
+import { GODOT_FILES, GODOT_IMAGE } from './godot.ts';
 import { Trouble } from './trouble.ts';
 
 const APP_PORT = 3000;
@@ -19,7 +20,7 @@ export class AppDidNotStart extends Error {}
 export interface Workshop {
   /** Makes sure Docker is open and the image exists. */
   prepare(image: string): Promise<void>;
-  run(place: Place, script: string, signal: AbortSignal): Promise<string>;
+  run(place: Place, script: string, signal: AbortSignal): Promise<{ ok: boolean; output: string }>;
   /** Starts the app afresh and returns its address. */
   start(place: Place): Promise<string>;
   /** The address of the running app, starting it if needed. */
@@ -44,15 +45,17 @@ export class DockerWorkshop implements Workshop {
   async prepare(image: string) {
     await openDocker();
     if ((await command('docker', ['image', 'inspect', image])).ok) return;
-    const { ok } = await command('docker', ['pull', '--quiet', image]);
-    if (!ok) throw new Trouble(`Docker couldn’t download ${image}. Check the internet, then try again.`);
+    // Godot has no official image, so the factory builds its own.
+    const get = image === GODOT_IMAGE ? ['build', '--tag', image, GODOT_FILES] : ['pull', image];
+    const { ok } = await command('docker', [...get, '--quiet']);
+    if (!ok) throw new Trouble(`Docker couldn’t get ${image}. Check the internet, then try again.`);
   }
 
   async run(place: Place, script: string, signal: AbortSignal) {
     await this.#ensure(place);
     const limited = ['timeout', String(COMMAND_LIMIT_S), 'sh', '-c', script];
     const { ok, output } = await command('docker', ['exec', nameOf(place.id), ...limited], { signal });
-    return `${ok ? 'It worked.' : 'It failed.'}\n${tail(output)}`;
+    return { ok, output: tail(output) };
   }
 
   async start(place: Place) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { stageOf, type Build, type Project, type RepoChoice } from '../../server/project.ts';
-import { appLink, connectRepo, pictureLink } from './api';
+import { appLink, connectRepo, pictureLink, showWindowsGame } from './api';
 import { THINGS } from './crew';
 import { NO_REPO, RepoField } from './RepoField';
 import { Spec } from './Spec';
@@ -19,11 +19,12 @@ export function BuiltApp({ project }: { project: Project }) {
       {ready && (
         <p className="open-app">
           <a className="button second" href={appLink(id)} target="_blank" rel="noreferrer">
-            {kind === 'game' ? 'Play the game' : 'Open the app'}
+            {kind === 'game' ? 'Play in the browser' : 'Open the app'}
           </a>
           <small>Opens in a new tab. The first time can take a minute.</small>
         </p>
       )}
+      {ready && build?.windowsGame && <WindowsGame id={id} />}
       {build ? <Work build={build} ready={ready} /> : <p>The CTO is splitting up the work.</p>}
       {ready && <GitHub project={project} />}
       <details>
@@ -34,6 +35,20 @@ export function BuiltApp({ project }: { project: Project }) {
         <small>Saved in {folder}</small>
       </p>
     </>
+  );
+}
+
+function WindowsGame({ id }: { id: string }) {
+  const { busy, error, run } = useAction();
+  return (
+    <div className="open-app">
+      <button type="button" className="second" disabled={busy} onClick={() => run(() => showWindowsGame(id))}>
+        Show the Windows game
+      </button>
+      <small>
+        {error || 'Opens its folder, where you can double-click it. It runs directly on your PC, not in Docker.'}
+      </small>
+    </div>
   );
 }
 

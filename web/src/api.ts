@@ -38,6 +38,7 @@ export const githubAccounts = async () =>
   (await (await fetch('/api/github-accounts')).json()) as string[];
 export const retry = (id: string) => ask('POST', `/projects/${id}/retry`);
 export const deleteProject = (id: string) => ask('DELETE', `/projects/${id}`);
+export const showWindowsGame = (id: string) => ask('POST', `/projects/${id}/show-windows-game`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;
 export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;
 export const saveSettings = (settings: Settings) => ask('PUT', '/settings', settings);

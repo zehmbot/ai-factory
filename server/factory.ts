@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { BRIEFS, writePrompt, type Brief } from './briefs.ts';
@@ -10,8 +10,9 @@ import { openAppBrowser } from './browser.ts';
 import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
+import { GODOT_IMAGE, WINDOWS_BUILDS } from './godot.ts';
 import { gitHistory, type History } from './history.ts';
-import type { Kit } from './kit.ts';
+import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
 import {
   hasUnread,
@@ -175,6 +176,16 @@ export class Factory {
       if (!(error instanceof AppDidNotStart)) throw error;
       throw new Trouble('The app didn’t start. Tell the team in the meeting room.');
     }
+  }
+
+  /** Where the finished Windows game is, to show it to the user. */
+  windowsGameFile(id: string) {
+    const { folder, build } = this.#find(id);
+    const file = build?.windowsGame && join(folder!, WINDOWS_BUILDS, build.windowsGame);
+    if (!file || !isInside(folder!, file) || !existsSync(file)) {
+      throw new NotNow('There is no Windows game yet.');
+    }
+    return file;
   }
 
   githubAccounts() {
@@ -359,8 +370,9 @@ export class Factory {
       await app.visit({ path: '/', cover: true });
       const kit = this.#usingKit(p, app, signal);
       const answer = await this.#work(p, 'test', 'Trying the app', BRIEFS[p.kind].test, signal, kit);
+      const issues = [...answer.issues, ...(await this.#makeWindowsGame(p, signal))];
       p.build!.tested = true;
-      this.#report(p, 'test', answer.issues, answer.say);
+      this.#report(p, 'test', issues, answer.say);
     } catch (error) {
       if (!(error instanceof AppDidNotStart)) throw error;
       const issue: Issue = { title: 'app does not start', details: error.message, owner: CREWS[p.kind].lead };
@@ -370,6 +382,17 @@ export class Factory {
       await app.close();
     }
   };
+
+  /** Problems building it go to the developers like any other. */
+  async #makeWindowsGame(p: Project, signal: AbortSignal): Promise<Issue[]> {
+    if (p.build!.image !== GODOT_IMAGE) return [];
+    const file = `${basename(p.folder!)}.exe`;
+    const script = `godot-game windows ${file}`;
+    const { ok, output } = await this.#outside.workshop.run(placeOf(p), script, signal);
+    if (ok) p.build!.windowsGame = file;
+    const issue = { title: 'windows game does not build', details: output, owner: CREWS[p.kind].lead };
+    return ok ? [] : [issue];
+  }
 
   readonly #review: Step = async (p, signal) => {
     const kit = this.#readingKit(p);

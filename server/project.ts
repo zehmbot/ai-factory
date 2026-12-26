@@ -40,6 +40,8 @@ export type Build = {
   reviewed: boolean;
   /** Problems found in this round. Any still here at the demo were not fixed in time. */
   issues: Issue[];
+  /** The file name of the Windows game, for games that have one. */
+  windowsGame?: string;
   /** When the latest screenshot was taken. */
   pictureAt: number | null;
 };

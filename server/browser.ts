@@ -4,6 +4,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { Trouble } from './trouble.ts';
 
 const ACTION_LIMIT_MS = 5000;
+const GAME_LOAD_LIMIT_MS = 30_000;
 const SETTLE_MS = 400;
 const LONGEST_WAIT_MS = 60_000;
 const MAX_TIMES = 100;
@@ -60,6 +61,9 @@ export async function openAppBrowser(
     if (url.origin !== address) throw new Error('Stay inside the app.');
     if (frozen) await page.clock.resume();
     await page.goto(url.href, { waitUntil: 'load', timeout: 20_000 });
+    // A 3D engine loads long after the page does. A game without a state is tried as it is.
+    const loaded = '!!window.game?.state()';
+    if (frozen) await page.waitForFunction(loaded, null, { timeout: GAME_LOAD_LIMIT_MS }).catch(() => {});
     if (frozen) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   }
 

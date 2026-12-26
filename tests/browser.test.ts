@@ -14,7 +14,7 @@ const GAME = `<h1>Dot</h1><script>
     last = now;
     requestAnimationFrame(step);
   });
-  window.game = { state: () => ({ x: Math.round(x), time: Math.round(performance.now()) }) };
+  window.game = { state: () => ({ screen: 'play', x: Math.round(x), time: Math.round(performance.now()) }) };
 </script>`;
 
 let server: Server;

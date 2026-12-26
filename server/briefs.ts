@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
+import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
 import type { Project } from './project.ts';
 
 const HOUSE_RULES = `House rules:
@@ -36,7 +37,9 @@ const WORKSHOP_RULES = `How the workshop works:
 - Write clean, simple code without filler comments, unused code or placeholder features.`;
 
 const GAME_RULES = `Rules for games:
-- It runs in the browser, and can be played with a keyboard and by touch.
+- It always has a browser version, because that is how it gets tested. If the person asked for a
+  Windows game, that is the real one: describe it as a Windows game.
+- It can be played with a keyboard. Browser games can also be played by touch.
 - The crew makes all art, sound and music itself, in code or as files. Nothing is copied from other
   games, and nothing loads from other websites.
 - It has a start screen, sound that can be muted, a pause, and a quick restart.
@@ -110,9 +113,9 @@ const brief = <Answer>(task: string, answer: z.ZodType<Answer>): Brief<Answer> =
 
 function briefsFor(kind: Kind) {
   const { thing, rules, owners, test } = KINDS[kind];
-  const runs = `${HOW_APPS_RUN}${rules}`;
-  const workshop = `${WORKSHOP_RULES}${rules}`;
   const isGame = kind === 'game';
+  const runs = `${HOW_APPS_RUN}${rules}${isGame ? `\n\n${CHOOSING_GODOT}` : ''}`;
+  const workshop = `${WORKSHOP_RULES}${rules}`;
   const jobs = Object.entries(owners).map(([id, job]) => `${id}: ${job}`);
   const owner = z.enum(CREWS[kind].developers).describe(jobs.join('. '));
   const design = isGame ? { play, screens, look } : { screens, look };
@@ -211,6 +214,7 @@ export function writePrompt(p: Project, task: string) {
   if (work) {
     const progress = work.tasks.map((t) => `${t.done ? 'Done' : 'To do'} (${t.owner}): ${t.title}`);
     parts.push(`It runs in ${work.image}. Tasks:\n${bullets(progress)}`);
+    if (work.image === GODOT_IMAGE) parts.push(GODOT_RULES);
   }
   if (chat.length > 0) {
     parts.push(`Conversation so far:\n${chat.map((m) => `${m.who}: ${m.text}`).join('\n')}`);

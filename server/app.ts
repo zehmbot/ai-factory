@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { chooseFolder } from './choose-folder.ts';
+import { chooseFolder, showInExplorer } from './choose-folder.ts';
 import { NoSuchProject, NotNow, type Factory } from './factory.ts';
 import { SettingsInput } from './settings.ts';
 import { Trouble } from './trouble.ts';
@@ -119,6 +119,10 @@ export function createApp(factory: Factory, key: string) {
   });
   app.get('/api/github-accounts', async (c) => c.json(await factory.githubAccounts()));
   app.get('/api/projects/:id/app', async (c) => c.redirect(await factory.openApp(c.req.param('id'))));
+  app.post('/api/projects/:id/show-windows-game', async (c) => {
+    await showInExplorer(factory.windowsGameFile(c.req.param('id')));
+    return c.body(null, 204);
+  });
   app.get('/api/projects/:id/picture', async (c) => {
     const picture = await readFile(factory.pictureFile(c.req.param('id'))).catch(() => null);
     return picture ? c.body(picture, 200, { 'Content-Type': 'image/jpeg' }) : c.notFound();

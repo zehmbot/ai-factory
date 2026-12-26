@@ -12,10 +12,12 @@ import { z } from 'zod';
 import type { LiveApp } from './live-app.ts';
 import { AppDidNotStart } from './workshop.ts';
 
+type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
+
 export type Kit = {
   folder: string;
   canEdit?: boolean;
-  run?: (script: string) => Promise<string>;
+  run?: Run;
   app?: LiveApp;
 };
 
@@ -34,7 +36,7 @@ export function toolsFor({ folder, canEdit, run, app }: Kit): Partial<Options> {
   };
 }
 
-const runTool = (run: (script: string) => Promise<string>) =>
+const runTool = (run: Run) =>
   tool(
     'run',
     'Runs a shell command in the app container, in /app. Stops after five minutes.',
@@ -44,7 +46,10 @@ const runTool = (run: (script: string) => Promise<string>) =>
         .string()
         .describe('What this is for, in two to six plain words, such as “Running the tests”'),
     },
-    async ({ command }) => ({ content: [{ type: 'text', text: await run(command) }] }),
+    async ({ command }) => {
+      const { ok, output } = await run(command);
+      return { content: [{ type: 'text', text: `${ok ? 'It worked.' : 'It failed.'}\n${output}` }] };
+    },
   );
 
 const tryAppTool = (app: LiveApp) =>

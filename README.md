@@ -19,6 +19,9 @@ Double-click `start.cmd`. You need:
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), where the crew's code runs
 - [Git](https://git-scm.com) and Google Chrome or Microsoft Edge
 
+3D games and Windows games are made with [Godot](https://godotengine.org). The first one takes a few
+extra minutes, because the factory downloads Godot into Docker. Nothing gets installed on your PC.
+
 A Claude plan sign-in is for your own use, so other people need their own setup.
 
 ## Where things are saved
@@ -33,6 +36,7 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 
 - The crew's code runs in a Docker container that can see its own project folder and no other files
   on this PC. It can use the internet.
+- A finished Windows game is a normal program: when you start it, it runs outside Docker.
 - Workers can only read and write inside the project folder.
 - The factory answers only to the browser that `start.cmd` opened, so an app can't approve itself.
 
@@ -53,6 +57,7 @@ Claude Agent SDK for the workers, and SQLite for saved projects.
 | `server/kit.ts` | The tools a worker gets, and the walls around them |
 | `server/workshop.ts` | Runs the crew's code in Docker |
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
+| `docker/godot/` | Godot in Docker, with a starting point for new games |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/app.ts` | Local web server |
 | `web/src/` | The interface, with all the pixel art in `art/` |
