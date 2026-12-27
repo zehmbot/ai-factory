@@ -8,10 +8,19 @@ export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
 
 export const WINDOWS_BUILDS = join('build', 'windows');
 
+/**
+ * Builds the Windows game and leaves only that one, even if a worker made another. File names on
+ * Windows ignore case, so a name that differs only in case is the game itself.
+ */
+export const makeWindowsGame = (file: string) =>
+  `godot-game windows ${file} && { find build/windows -name '*.exe' ! -iname ${file} -delete || true; }`;
+
 export const CHOOSING_GODOT = `Choosing an engine for a game:
 - Small 2D games can be plain browser code.
 - For 3D, or when the person wants a Windows game, use Godot 4.8 with the image ${GODOT_IMAGE}. It
   makes a browser version for testing and a Windows game for the person.
+- The factory makes the Windows game (.exe) by itself once the work is tested, and that is known to
+  work. Never plan a step or a task for making, checking or serving it.
 - The Technical Artist makes the 3D models in Blender, in the style the person asked for, or clean and
   low-poly if they didn't ask for one. No ready-made models are available. For a 3D game, give the artist a task for the main models early, right after
   the first playable version.`;
@@ -36,4 +45,6 @@ export const GODOT_RULES = `How Godot games work here:
   that belong together, materials with some variety, and small movements everywhere. Bare grey
   shapes are not finished.
 - Movement follows delta time and feels physical: things speed up downhill and slow down uphill. The camera is smooth and never goes through things.
-- The factory builds the Windows game itself. Never change build/ or .godot/ by hand.`;
+- The factory builds the Windows game itself, after testing. Never build it, not even in start.sh or
+  test.sh, and don't offer it as a download. In the README, only say that the .exe is in build/windows.
+- Never change build/ or .godot/ by hand.`;

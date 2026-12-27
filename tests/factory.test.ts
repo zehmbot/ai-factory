@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BRIEFS } from '../server/briefs.ts';
 import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
-import { GODOT_IMAGE } from '../server/godot.ts';
+import { GODOT_IMAGE, makeWindowsGame } from '../server/godot.ts';
 import { EXAMPLE } from '../server/models.ts';
 import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
@@ -499,6 +499,10 @@ test('a game gets its own crew, rules and frozen time', async () => {
   expect(jobs[0]!.prompt).toContain('browser game');
   expect(jobs.at(-1)!.prompt).toContain('How Godot games work here');
   expect(project().build!.windowsGame).toBe('cave-run.exe');
+  const scripts = vi.mocked(outside.workshop.run).mock.calls.map(([, script]) => script);
+  expect(scripts).toEqual([makeWindowsGame('cave-run.exe')]);
+  const split = jobs.findLast((job) => job.role === 'cto')!.prompt;
+  expect(split).toContain('Never plan a step or a task for making, checking or serving it');
   expect(() => factory.windowsGameFile(id)).toThrow('no Windows game');
 });
 

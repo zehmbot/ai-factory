@@ -11,7 +11,7 @@ import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { GIVEN, keepFile, moveFiles } from './given-files.ts';
-import { GODOT_IMAGE, WINDOWS_BUILDS } from './godot.ts';
+import { GODOT_IMAGE, makeWindowsGame, WINDOWS_BUILDS } from './godot.ts';
 import { lookAtModel, makeModel, MODEL_GUIDE, modelFile, pictureOf } from './models.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
@@ -472,8 +472,7 @@ export class Factory {
   async #makeWindowsGame(p: Project, signal: AbortSignal): Promise<Issue[]> {
     if (p.build!.image !== GODOT_IMAGE) return [];
     const file = `${basename(p.folder!)}.exe`;
-    const script = `godot-game windows ${file}`;
-    const { ok, output } = await this.#outside.workshop.run(placeOf(p), script, signal);
+    const { ok, output } = await this.#outside.workshop.run(placeOf(p), makeWindowsGame(file), signal);
     if (ok) p.build!.windowsGame = file;
     const issue = { title: 'windows game does not build', details: output, owner: CREWS[p.kind].lead };
     return ok ? [] : [issue];
