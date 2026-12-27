@@ -50,6 +50,13 @@ export const playWindowsGame = (id: string) => ask('POST', `/projects/${id}/play
 export const showWindowsGame = (id: string) => ask('POST', `/projects/${id}/show-windows-game`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;
 export const modelLink = (id: string, { name, pictureAt }: Model) => `/api/projects/${id}/models/${name}?at=${pictureAt}`;
+/** The front, the side and two corners in one picture. */
+export const viewsLink = (id: string, model: Model) => `${modelLink(id, model)}&sides=all`;
+export const sendAboutArt = (id: string, name: string, text: string, files: string[]) =>
+  ask('POST', `/projects/${id}/art/${name}/messages`, { text, files });
+export const approveArt = (id: string, { name, pictureAt }: Model) =>
+  ask('POST', `/projects/${id}/art/${name}/approve`, { pictureAt });
+export const leaveArtToTeam = (id: string) => ask('POST', `/projects/${id}/leave-art-to-team`);
 export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;
 export const saveSettings = (settings: Settings) => ask('PUT', '/settings', settings);
 /** Opens a folder window on this PC. Null means the user closed it. */

@@ -61,6 +61,21 @@ const part = anyShape({
     .optional(),
 });
 
+/** Each is painted by the function with the same name in docker/godot/model-maker/paint.py. */
+const PATTERNS = ['plain', 'patches', 'spots', 'fur', 'skin', 'cloth', 'wood', 'planks', 'stone', 'bricks', 'leaves', 'metal'] as const;
+const share = z.number().min(0).max(1);
+
+const mark = z.strictObject({
+  material: word,
+  at: point,
+  size,
+  rotate: point.optional(),
+  shape: z.enum(['egg', 'box']).optional(),
+  mirror: z.boolean().optional(),
+  ragged: share.optional(),
+  on: word.optional(),
+});
+
 const Recipe = z
   .strictObject({
     description: z.string().min(1).max(200),
@@ -75,12 +90,36 @@ const Recipe = z
         metalness: z.number().min(0).max(1).optional(),
         glow: z.number().min(0).max(20).optional(),
         opacity: z.number().min(0.05).max(1).optional(),
+        pattern: z.enum(PATTERNS).optional(),
+        second: color.optional(),
+        grain: z.number().min(0.005).max(20).optional(),
+        contrast: share.optional(),
       }),
     ),
+    texture: z
+      .strictObject({
+        look: z.enum(['pixel', 'painted']),
+        pixels: z.literal([64, 128, 256, 512, 1024]).optional(),
+        shading: share.optional(),
+        edges: share.optional(),
+        seed: z.int().min(0).max(9999).optional(),
+      })
+      .optional(),
+    marks: z.array(mark).max(60).optional(),
+    outline: z.strictObject({ color, width: z.number().positive().max(0.2) }).optional(),
     pieces: z.record(word, point).optional(),
     parts: z.array(part).min(1).max(200),
   })
-  .superRefine(({ materials, pieces = {}, parts }, context) => {
+  .superRefine(({ materials, pieces = {}, parts, texture, marks = [] }, context) => {
+    if (!texture && (marks.length > 0 || Object.values(materials).some(({ pattern }) => pattern))) {
+      context.addIssue({ code: 'custom', path: ['texture'], message: 'Patterns and marks need a texture.' });
+    }
+    for (const [i, { material, on }] of marks.entries()) {
+      for (const used of [material, on]) {
+        if (!used || used in materials) continue;
+        context.addIssue({ code: 'custom', path: ['marks', i], message: `"${used}" is not in materials.` });
+      }
+    }
     for (const [i, { material, piece }] of parts.entries()) {
       const complain = (field: string, message: string) =>
         context.addIssue({ code: 'custom', path: ['parts', i, field], message });
@@ -101,6 +140,8 @@ export type Made = { text: string; sheet: Buffer | null; model: Model | null };
 type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
 
 export const pictureOf = (name: string) => join(MODELS, 'pictures', `${name}.jpg`);
+/** From the front, the side and two corners. */
+export const viewsOf = (name: string) => join(MODELS, 'pictures', `${name}-views.jpg`);
 export const modelFile = (name: string) => join(MODELS, `${name}.glb`);
 
 const VIEWS = 'The picture shows the front, the right side, and two corners. The grey person is 1.8 m tall.';
@@ -125,7 +166,7 @@ export async function makeModel(folder: string, name: string, run: Run): Promise
   ];
   return {
     text: report.join('\n'),
-    sheet: await readInside(folder, join(MODELS, 'pictures', `${name}-views.jpg`)),
+    sheet: await readInside(folder, viewsOf(name)),
     model: { name, description: recipe.description, pictureAt: Date.now() },
   };
 }
@@ -165,9 +206,10 @@ export const EXAMPLE = {
   description: 'A round little fox who can wave and walk',
   size: [0.9, 1.16, 1.15],
   budget: 5500,
+  texture: { look: 'painted', pixels: 512 },
   materials: {
-    fur: { color: '#d9743a', roughness: 0.9 },
-    cream: { color: '#fbe9cf', roughness: 0.9 },
+    fur: { color: '#d9743a', second: '#e58a4a', pattern: 'fur', grain: 0.07, roughness: 0.9 },
+    cream: { color: '#fbe9cf', second: '#f0d3ab', pattern: 'fur', grain: 0.07, contrast: 0.3, roughness: 0.9 },
     dark: { color: '#2a2230', roughness: 0.4 },
   },
   pieces: { 'arm-left': [0.25, 0.62, 0], 'arm-right': [-0.25, 0.62, 0], tail: [0, 0.3, -0.2] },
@@ -181,10 +223,16 @@ export const EXAMPLE = {
     { name: 'nose', shape: 'sphere', radius: 0.04, at: [0, 0.82, 0.39], material: 'dark' },
     { name: 'left arm', shape: 'tube', path: [[0.2, 0.62, 0], [0.34, 0.5, 0.05], [0.38, 0.36, 0.1]], radius: [0.08, 0.06], material: 'fur', piece: 'arm-left' },
     { name: 'right arm', shape: 'tube', path: [[-0.2, 0.62, 0], [-0.34, 0.5, 0.05], [-0.38, 0.36, 0.1]], radius: [0.08, 0.06], material: 'fur', piece: 'arm-right' },
-    { name: 'tail', shape: 'tube', path: [[0, 0.28, -0.18], [0, 0.3, -0.38], [0, 0.52, -0.56], [0, 0.78, -0.52]], radius: [0.06, 0.13], material: 'cream', piece: 'tail' },
+    { name: 'tail', shape: 'tube', path: [[0, 0.28, -0.18], [0, 0.3, -0.38], [0, 0.52, -0.56], [0, 0.78, -0.52]], radius: [0.06, 0.13], material: 'fur', piece: 'tail' },
+  ],
+  marks: [
+    { material: 'cream', at: [0, 0.4, 0.24], size: [0.36, 0.44, 0.3], ragged: 0.25, on: 'fur' },
+    { material: 'cream', at: [0, 0.86, -0.5], size: [0.4, 0.36, 0.4], ragged: 0.4, on: 'fur' },
+    { material: 'dark', at: [0, 0.75, 0.38], size: [0.1, 0.014, 0.12], shape: 'box', on: 'cream' },
   ],
 };
 
+/** The advice on form and painting draws on two MIT-licensed skill collections named in the README. */
 export const MODEL_GUIDE = `How you make 3D models here:
 - Write a recipe in ${MODELS}/<name>.json, then call make_model with the name. Blender builds
   ${MODELS}/<name>.glb and you see it from four sides. Look closely, fix the recipe with small edits, and
@@ -197,8 +245,20 @@ export const MODEL_GUIDE = `How you make 3D models here:
   Angles are degrees. "at" is a part's middle.
 - Recipe: description, size [wide, tall, deep], materials, parts, and optionally budget (most triangles,
   normally 8000; 300 to 2500 is right for things that repeat), "stands": false for things that hang or fly.
-- Material: color, roughness, metalness, glow (1 to 5), opacity. There are no textures and no LODs: use three to five
-  colours from the approved look, and let shape and light do the rest.
+- Material: color, roughness, metalness, glow (1 to 5), opacity. Use three to five colours from the approved
+  look. With a texture it can also have: pattern, second (a second colour in the pattern), grain (the size
+  of one strand, stone or board in metres) and contrast (0 to 1, normally 0.5).
+- Patterns: ${PATTERNS.join(', ')}.
+- "texture" paints the whole model, with shadows in the hollows, light from above and worn edges:
+  { look, pixels, shading, edges }. look "pixel" has crisp square pixels and few tones, for retro games:
+  64 to 256 pixels. look "painted" is soft, like brushwork: 512, or 1024 for the hero. shading and edges
+  go from 0 to 1. Give nearly every model a texture. Leave it out only if the approved style is flat colour.
+- "marks" paint details onto the surface without adding shapes: a pale belly, a mouth, stripes, a scar,
+  moss, a badge. A mark is an egg or a "box" in the model's space, and colours every surface inside it, so
+  let it reach through the skin: { material, at, size, rotate, shape, mirror: true, ragged (0 to 1, a rough
+  edge), on (only this material) }. Later marks cover earlier ones.
+- "outline": { color, width } draws a dark line around the model, for cartoon and comic styles. About 1% of
+  its height. Use it on every model of a game or on none.
 - Shapes: box size. sphere radius. egg size. cylinder radius height. cone radius top height. capsule
   radius height. torus radius thickness. lathe profile [[radius, y], …] turned around Y. extrude outline
   [[x, y], …] depth. tube path [[x, y, z], …] radius, or radius [start, end] for limbs, horns and branches.
@@ -208,12 +268,28 @@ export const MODEL_GUIDE = `How you make 3D models here:
   taken out), mirror ["x"] for a left and right copy, repeat { count, step, turn }.
 - "melt": parts with the same melt name fuse into one smooth skin. Use it for bodies, heads and anything
   that is alive or soft, and overlap the parts well. Keep eyes and other small crisp things out of it.
+  With smooth false on one of them and a low budget (700 to 2000) the skin gets flat facets, like a
+  classic low-poly character.
 - "lumpy": 0.05 to 0.25 pushes the surface in and out. Use it for rocks, leaves and clouds, with few segments.
 - "piece": a part that moves on its own, such as an arm, a door or a wheel. Give each piece a pivot in
   "pieces". Write left and right pieces as two parts, not with mirror.
-- The approved style comes first: smooth and round, blocky, few sides, muted or loud colours. Whatever
-  the style, good models have a strong silhouette, big simple forms, and a little detail where
-  people look. Parts overlap instead of floating.
+- The approved style comes first: smooth and round, blocky, few sides, muted or loud colours.
+
+How good models are made:
+- Look at every reference picture with Read first. Write down for yourself: how many heads tall it is, the
+  widest and thinnest places, the pose, the three main colours, how surfaces are painted, and whether it has
+  outlines. After each build, compare your picture with the reference on exactly those points, and fix the
+  biggest difference first. Take the style and proportions, but never copy a character from another game.
+- Work from big to small. First only the main masses, until the outline of the shape alone says what it is.
+  Then the second forms: shoulders, brow, hands, folds. Small details come last, and as marks if possible.
+- Proportions carry the character. A person is 7 to 8 heads tall, a game hero 4 to 6, a cute one 2 to 4.
+  Eyes sit halfway up the head, wrists reach the hips, and a hand is as long as the face. Exaggerate on purpose:
+  bigger hands, feet and head read better from far away.
+- Avoid a row of separate balls and boxes. Limbs taper, joints overlap deeply, and bodies lean or bend a little.
+- Paint has three layers: a base colour, a pattern that says what it is made of, and marks where the eye should
+  go. Keep calm areas next to busy ones. Neighbouring materials differ clearly in lightness, not only in hue.
+- Use the same look, grain and outline width per metre for every model of the game, so they belong together.
+- Parts overlap instead of floating.
 
 This recipe builds a small fox:
 ${JSON.stringify(EXAMPLE)}`;

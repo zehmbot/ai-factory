@@ -8,7 +8,7 @@ import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
 import { GODOT_IMAGE, makeWindowsGame } from '../server/godot.ts';
 import { EXAMPLE } from '../server/models.ts';
-import { accountFor, guestsOf, hasUnread, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
+import { accountFor, guestsOf, hasUnread, nextPiece, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
 import { AppDidNotStart } from '../server/workshop.ts';
@@ -542,6 +542,123 @@ test('the Technical Artist makes 3D models, and only for Godot games', async () 
   expect(project().build!.models!.map(({ name }) => name)).toEqual(['fox']);
   expect(factory.modelPicture(id, 'fox')).toContain('fox.jpg');
   expect(factory.modelPicture(id, '../../secret')).toBeNull();
+});
+
+/** A game with models to approve. With `answersOnly` the artist talks but changes nothing. */
+async function reachArtRoom(names = ['fox', 'tree']) {
+  const { game } = BRIEFS;
+  planGame('Fox Run', { play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' });
+  const models = names.map((name) => ({ name, title: `The ${name}`, details: `A small ${name}` }));
+  const tasks = [{ title: 'first run', details: 'D', owner: 'gamedev' }];
+  special.set(game.splitWork.answer, [{ image: GODOT_IMAGE, tasks, models, say: 'Go' }]);
+  special.set(game.test.answer, Array.from({ length: 3 }, () => ({ issues: [], say: 'Fun' })));
+  special.set(game.review.answer, Array.from({ length: 3 }, () => ({ issues: [], say: 'Clean' })));
+  const report = { size: [1, 1, 1], triangles: 9, pieces: [], problems: [] };
+  vi.mocked(outside.workshop.run).mockResolvedValue({ ok: true, output: JSON.stringify(report) });
+  const artist = { answersOnly: false, refused: '' };
+  outside.runWorker = async (job) => {
+    const wanted = /Make The \w+ as models\/(\w+)\.json/.exec(job.prompt)?.[1];
+    if (wanted && !artist.answersOnly) {
+      const folder = join(project().folder!, 'models');
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, `${wanted}.json`), JSON.stringify(EXAMPLE));
+      writeFileSync(join(folder, `${wanted}.glb`), '');
+      // Two versions must not get the same time.
+      await sleep(5);
+      await job.kit!.model!(wanted);
+      artist.refused = (await job.kit!.model!('other')).text;
+    }
+    return fakeWorker(job);
+  };
+  const id = await factory.create('game', 'A fox who runs');
+  await reach('meeting');
+  await factory.approve(id, 1);
+  await reach('art');
+  return { id, artist };
+}
+
+const piece = (name: string) => project().build!.art!.find((one) => one.name === name)!;
+const isShown = (name: string) =>
+  vi.waitFor(() => expect(piece(name)).toMatchObject({ status: 'ready', making: false }));
+const pictureTime = (name: string) => project().build!.models!.find((model) => model.name === name)!.pictureAt;
+const approveShown = (id: string, name: string) => factory.approveArt(id, name, pictureTime(name));
+
+test('you approve the first model before the others, and all of them before the game is built', async () => {
+  const { id, artist } = await reachArtRoom();
+  await isShown('fox');
+  expect(piece('tree').status).toBe('waiting');
+  expect(nextPiece(project().build!)).toBeNull();
+  expect(artist.refused).toContain('Make only "fox"');
+  expect(timesAsked('gamedev')).toBe(1); // Only their opinion on the stack.
+  expect(piece('fox').chat).toEqual([{ who: 'art', text: 'Built' }]);
+
+  approveShown(id, 'fox');
+  await isShown('tree');
+  expect(stageOf(project())).toBe('art');
+  approveShown(id, 'tree');
+  await reach('demo');
+  expect(saved).toEqual(expect.arrayContaining(['feat: add the fox model', 'feat: add the tree model', 'feat: first run']));
+});
+
+test('the artist hears what you say about a model, with your pictures, and the builders do too', async () => {
+  const { id } = await reachArtRoom(['fox']);
+  await isShown('fox');
+  const old = pictureTime('fox');
+  const picture = await factory.addFile(id, 'Ref.png', Buffer.from('\x89PNG', 'latin1'));
+  factory.sendAboutArt(id, 'fox', 'Bigger ears, like this', [picture]);
+  expect(() => factory.approveArt(id, 'fox', old)).toThrow('still working');
+  await vi.waitFor(() => expect(piece('fox').chat).toHaveLength(3));
+  const asked = jobs.at(-1)!;
+  expect(asked.role).toBe('art');
+  expect(asked.prompt).toContain('you: Bigger ears, like this (you added given/ref.png)');
+  expect(() => factory.approveArt(id, 'fox', old)).toThrow('just changed');
+  expect(project().chat.map(({ text }) => text)).not.toContain('Bigger ears, like this');
+
+  approveShown(id, 'fox');
+  await reach('demo');
+  expect(jobs.findLast(({ role }) => role === 'gamedev')!.prompt).toContain('Bigger ears, like this');
+});
+
+test('a question leaves an approved model approved, but a change is tested again', async () => {
+  const { id, artist } = await reachArtRoom(['fox']);
+  await isShown('fox');
+  approveShown(id, 'fox');
+  await reach('demo');
+  const tests = timesAsked('test');
+
+  artist.answersOnly = true;
+  factory.sendAboutArt(id, 'fox', 'Which colours are these?');
+  expect(stageOf(project())).toBe('art');
+  await reach('demo');
+  expect(timesAsked('test')).toBe(tests);
+
+  artist.answersOnly = false;
+  factory.sendAboutArt(id, 'fox', 'Make it blue');
+  await vi.waitFor(() => expect(piece('fox').chat).toHaveLength(5));
+  expect(stageOf(project())).toBe('art');
+  approveShown(id, 'fox');
+  await reach('demo');
+  expect(timesAsked('test')).toBe(tests + 1);
+});
+
+test('the team can finish the art without you', async () => {
+  const { id } = await reachArtRoom(['fox', 'tree', 'rock']);
+  await isShown('fox');
+  factory.leaveArtToTeam(id);
+  await reach('demo');
+  expect(project().build!.art!.every(({ status }) => status === 'approved')).toBe(true);
+  expect(() => factory.leaveArtToTeam(id)).toThrow('no models to finish');
+  expect(() => factory.sendAboutArt(id, 'ghost', 'Hi')).toThrow('isn’t in the art room');
+});
+
+test('a model that was never made stops the work with a reason', async () => {
+  const { id, artist } = await reachArtRoom(['fox']);
+  await isShown('fox');
+  artist.answersOnly = true;
+  project().build!.models = [];
+  factory.sendAboutArt(id, 'fox', 'Again please');
+  await vi.waitFor(() => expect(project().problem?.message).toContain('didn’t get a model'));
+  expect(piece('fox').making).toBe(false);
 });
 
 test('settings apply at once and are remembered', async () => {

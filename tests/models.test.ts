@@ -21,6 +21,9 @@ test.each([
   ['a misspelled field', { parts: [{ shape: 'sphere', radius: 1, material: 'fur', bevle: 1 }] }, 'bevle'],
   ['a missing material', { parts: [{ shape: 'sphere', radius: 1, material: 'gold' }] }, '"gold" is not in materials'],
   ['a piece without a pivot', { parts: [{ shape: 'sphere', radius: 1, material: 'fur', piece: 'lid' }] }, 'Give "lid" a pivot'],
+  ['a mark without a material', { marks: [{ material: 'gold', at: [0, 0, 0], size: [1, 1, 1] }] }, '"gold" is not in materials'],
+  ['a pattern without a texture', { texture: undefined }, 'need a texture'],
+  ['an unknown pattern', { materials: { fur: { color: '#ffffff', pattern: 'lava' } } }, 'pattern'],
 ])('%s is explained', (_, change, message) => {
   const text = typeof change === 'string' ? change : JSON.stringify({ ...EXAMPLE, ...change });
   expect(readRecipe(text)).toContain(message);

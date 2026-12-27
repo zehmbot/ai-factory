@@ -16,6 +16,9 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+sys.path.insert(0, os.path.dirname(__file__))
+import paint
+
 TO_BLENDER = Matrix.Rotation(math.radians(90), 4, "X")
 TO_RECIPE = TO_BLENDER.inverted()
 BODY = "body"
@@ -258,8 +261,8 @@ def join(objects, name, pivot=(0, 0, 0)):
     return target
 
 
-def melt(objects, name, budget):
-    """Fuses parts into one smooth skin. Each spot keeps the material of the part it came from."""
+def melt(objects, name, budget, faceted):
+    """Fuses parts into one skin. Each spot keeps the material of the part it came from."""
     skin = join(objects, name)
     source = skin.data.copy()
     tree = BVHTree.FromPolygons([v.co for v in source.vertices], [p.vertices for p in source.polygons])
@@ -282,7 +285,10 @@ def melt(objects, name, budget):
         nearest = tree.find_nearest(face.center)[2]
         face.material_index = source.polygons[nearest].material_index
     straighten_borders(mesh)
-    mesh.shade_smooth()
+    if faceted:
+        mesh.shade_flat()
+    else:
+        mesh.shade_smooth()
     return skin
 
 
@@ -308,7 +314,7 @@ def straighten_borders(mesh):
 def build(recipe):
     """Makes every part, and returns the finished pieces with what the checks need."""
     materials = {name: make_material(name, spec) for name, spec in recipe["materials"].items()}
-    parts, melts, pieces = [], {}, {}
+    parts, melts, pieces, faceted = [], {}, {}, set()
     for i, spec in enumerate(recipe["parts"]):
         name = spec.get("name", f"part {i + 1}")
         first = make_part(spec, name, materials)
@@ -325,13 +331,16 @@ def build(recipe):
             piece = spec.get("piece", BODY)
             if spec.get("melt"):
                 melts.setdefault((piece, spec["melt"]), []).append(obj)
+                if spec.get("smooth") is False:
+                    faceted.add(spec["melt"])
             else:
                 pieces.setdefault(piece, []).append(obj)
     for (piece, name), objects in melts.items():
         share = round(recipe["budget"] * 0.7 / len(melts))
-        pieces.setdefault(piece, []).append(melt(objects, name, share))
+        pieces.setdefault(piece, []).append(melt(objects, name, share, name in faceted))
     pivots = recipe.get("pieces", {})
-    return parts, [join(objects, name, pivots.get(name, (0, 0, 0))) for name, objects in pieces.items()]
+    joined = [join(objects, name, pivots.get(name, (0, 0, 0))) for name, objects in pieces.items()]
+    return parts, joined, materials
 
 
 # Checks
@@ -500,12 +509,18 @@ def make(name):
         recipe = json.load(file)
     recipe.setdefault("budget", 8000)
     recipe.setdefault("materials", {})
-    parts, pieces = build(recipe)
-    low, high = bounds(pieces)
+    parts, pieces, materials = build(recipe)
     triangles = sum(len(p.vertices) - 2 for obj in pieces for p in obj.data.polygons)
+    if recipe.get("texture"):
+        paint.paint(pieces, recipe, materials, name)
+    line = recipe.get("outline")
+    low, high = bounds(pieces)
+    ink = paint.outline(pieces, line["color"], line["width"]) if line else None
     for obj in bpy.context.scene.objects:
         obj.select_set(obj in pieces)
     bpy.ops.export_scene.gltf(filepath=f"{name}.glb", export_format="GLB", use_selection=True, export_animations=False)
+    if ink:
+        paint.hide_near_side(ink)
     take_pictures(low, high, f"pictures/{name}.jpg", f"pictures/{name}-views.jpg")
     return {
         "size": [round(v, 2) for v in high - low],

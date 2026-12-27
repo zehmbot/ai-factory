@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 
 /** Godot with Blender. Change the tag whenever docker/godot changes, so everyone gets the new one. */
-export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-2';
+export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-3';
 export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
 
 export const WINDOWS_BUILDS = join('build', 'windows');
@@ -22,8 +22,10 @@ export const CHOOSING_GODOT = `Choosing an engine for a game:
 - The factory makes the Windows game (.exe) by itself once the work is tested, and that is known to
   work. Never plan a step or a task for making, checking or serving it.
 - The Technical Artist makes the 3D models in Blender, in the style the person asked for, or clean and
-  low-poly if they didn't ask for one. No ready-made models are available. For a 3D game, give the artist a task for the main models early, right after
-  the first playable version.`;
+  low-poly if they didn't ask for one. No ready-made models are available.
+- The person approves the main models in the art room before the first task starts, so tasks can use them from
+  the beginning. Never plan a task for making those models. The artist can still get tasks for effects,
+  animation, the world around them and smaller models.`;
 
 export const GODOT_RULES = `How Godot games work here:
 - "godot-game new" starts the project in an empty folder, with start.sh, test.sh, export settings
@@ -38,7 +40,8 @@ export const GODOT_RULES = `How Godot games work here:
   preload("res://models/fox.glb").instantiate(). Its front faces +Z, so turn it with
   look_at(target, Vector3.UP, true). Its fixed parts are a mesh named "body", and each moving piece is a
   node with its own name and pivot. Animate those pieces in code: walking, breathing, waving, squashing.
-  Leave models/ to the artist. A .glb the person gave loads the same way, with its own names and
+  Leave models/ to the artist, with the .png files Godot puts there. Models bring their own painted textures
+  and outlines, so don't replace their materials. A .glb the person gave loads the same way, with its own names and
   animations.
 - For a retro or pixel look in 3D, draw the game in a small SubViewport and enlarge it without smoothing.
 - Make it look finished, in the approved style. Unless that style asks for something else: a sky and fog that set a mood, a warm key light with shadows, a few colours

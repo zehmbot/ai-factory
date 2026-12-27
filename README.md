@@ -7,9 +7,11 @@ working web app or browser game.
 2. **You approve the spec and the stack** in the meeting room, or ask for changes. For a game, the
    team says honestly how well it can make the art style and shows a sample picture, and you can still change it.
    You can also give the team files in the chat: pictures, .glb models, sounds and fonts.
-3. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
+3. **For a 3D game, you approve the models** in the art room. The artist makes the main character first. You
+   talk to them about each model, add reference pictures, and approve it before the game is built.
+4. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
-4. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there
+5. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there
    only then.
 
 ## Start it
@@ -45,7 +47,7 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 
 ## How it fits together
 
-Everything is TypeScript, except `docker/godot/model-maker/build.py`, because Blender only understands
+Everything is TypeScript, except the files in `docker/godot/model-maker/`, because Blender only understands
 Python. The server uses Node.js and Hono, the interface React with Tailwind CSS and shadcn/ui, the
 workers the Claude Agent SDK, and saved projects SQLite.
 
@@ -67,6 +69,7 @@ workers the Claude Agent SDK, and saved projects SQLite.
 | `server/samples.ts` | Makes the sample picture of a game's art style, beside the meeting |
 | `server/given-files.ts` | Checks and keeps the files you give the team |
 | `docker/godot/` | Godot and Blender in Docker, with a starting point for new games |
+| `docker/godot/model-maker/` | Builds the models from their recipes, and paints their textures |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |
 | `server/app.ts` | Local web server |
@@ -85,4 +88,7 @@ To add a kind of project, add its crew to `server/crews.ts`, its rules to `serve
 characters to `web/src/art/` and `web/src/floor/`.
 
 Role descriptions come from [agency-agents](https://github.com/msitarzewski/agency-agents) under the
-MIT licence in `server/roles/LICENSE`, except the Game Developer, which was written for this project. Clawd is Anthropic's character.
+MIT licence in `server/roles/LICENSE`, except the Game Developer, which was written for this project. The
+advice on making good models in `server/models.ts` draws on the MIT-licensed skills
+[EL4CTEO/blender-skills](https://github.com/EL4CTEO/blender-skills) and
+[arjun988/blender-skills](https://github.com/arjun988/blender-skills). Clawd is Anthropic's character.

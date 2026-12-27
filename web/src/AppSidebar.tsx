@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 import type { Kind } from '../../server/crews.ts';
 import type { Energy, Project } from '../../server/project.ts';
 import { clock, needsYou, shortStatus, stopOf, WHY_STOPPED, type Status } from './crew';
-import { meetingOf, NEW_PROJECT, officeOf, SETTINGS } from './route';
+import { NEW_PROJECT, officeOf, roomThatNeedsYou, SETTINGS } from './route';
 import { isDark, setDark } from './theme';
 
 type Props = {
@@ -144,7 +144,7 @@ function ProjectItem({ project, isCurrent }: { project: Project; isCurrent: bool
         isActive={isCurrent}
         aria-current={isCurrent ? 'page' : undefined}
         className="pr-8"
-        render={<a href={needsYou(project) ? meetingOf(project.id) : officeOf(project.id)} />}
+        render={<a href={needsYou(project) ? roomThatNeedsYou(project) : officeOf(project.id)} />}
       >
         <KindIcon className={cn(isCurrent && 'text-clawd')} />
         <span>{project.name}</span>

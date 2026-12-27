@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Project } from '../../server/project.ts';
 import { useFactory } from './api';
 import { AppSidebar } from './AppSidebar';
+import { ArtRoom } from './ArtRoom';
 import { waitsForYou } from './crew';
 import { MeetingRoom } from './MeetingRoom';
 import { NewProject } from './NewProject';
@@ -34,7 +35,10 @@ export function App() {
   else if (inSettings) {
     page = <SettingsPage saved={snapshot.settings} canChooseFolder={snapshot.canChooseFolder} />;
   } else if (project) {
-    const Room = route.inMeeting ? MeetingRoom : Office;
+    const hasArt = Boolean(project.build?.art?.length);
+    let Room = Office;
+    if (route.inMeeting) Room = MeetingRoom;
+    else if (route.inArtRoom && hasArt) Room = ArtRoom;
     page = <Room key={project.id} project={project} />;
   }
 

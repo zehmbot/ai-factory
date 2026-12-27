@@ -1,5 +1,5 @@
 import { CREWS, type Kind, type RoleId, type Seat } from '../../server/crews.ts';
-import { guestsOf, hasUnread, isMeeting, stageOf, type Pace, type Project, type Stop, type StopReason } from '../../server/project.ts';
+import { guestsOf, hasUnread, isMeeting, nextPiece, stageOf, type Pace, type Project, type Stop, type StopReason } from '../../server/project.ts';
 
 export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
@@ -68,7 +68,10 @@ export function lookAt(p: Project, id: RoleId): Look {
   return { mood: status, doing: doing || 'Waiting for their turn', log, pace, stop };
 }
 
-export const needsYou = (p: Project) => isMeeting(p) && !hasUnread(p) && !p.problem;
+export function needsYou(p: Project) {
+  if (p.problem) return false;
+  return stageOf(p) === 'art' ? !nextPiece(p.build!) : isMeeting(p) && !hasUnread(p);
+}
 
 export type Status = 'Needs you' | 'Working' | 'Stopped' | 'Finished';
 
@@ -96,6 +99,12 @@ export function headline(p: Project) {
       return hasUnread(p) ? 'The team is answering you.' : 'The spec is ready, and the team wants to show you.';
     case 'split':
       return 'The CTO is splitting up the work.';
+    case 'art': {
+      const art = p.build!.art!;
+      const approved = art.filter(({ status }) => status === 'approved').length;
+      if (needsYou(p)) return 'The Technical Artist wants to show you the models.';
+      return `The Technical Artist is making the models, ${approved} of ${art.length} approved.`;
+    }
     case 'build': {
       const { tasks } = p.build!;
       const next = tasks.findIndex((task) => !task.done);

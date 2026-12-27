@@ -1,4 +1,4 @@
-import { Building2, Trash2, Users } from 'lucide-react';
+import { Building2, Palette, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   AlertDialog,
@@ -17,7 +17,7 @@ import { deleteProject } from './api';
 import { headline, needsYou, THINGS } from './crew';
 import { ErrorText } from './ErrorText';
 import { Page } from './Page';
-import { meetingOf, NEW_PROJECT, officeOf, useRoute } from './route';
+import { artRoomOf, meetingOf, NEW_PROJECT, officeOf, roomThatNeedsYou, useRoute } from './route';
 import { StoppedNotice } from './Stopped';
 import { useAction } from './useAction';
 
@@ -26,13 +26,10 @@ type Props = { project: Project; action?: ReactNode; className?: string; childre
 /** A project's page: what is happening, its two rooms, and what to do next. */
 export function ProjectPage({ project, action, className, children }: Props) {
   const { problem } = project;
-  const { inMeeting } = useRoute();
-  const deciding = inMeeting && needsYou(project);
-  const advice =
-    stageOf(project) === 'demo'
-      ? `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`
-      : 'Read the spec, ask for any changes, then approve it.';
-  const status = deciding ? advice : headline(project);
+  const { inMeeting, inArtRoom } = useRoute();
+  const stage = stageOf(project);
+  const deciding = needsYou(project) && (stage === 'art' ? inArtRoom : inMeeting);
+  const status = deciding ? adviceFor(project) : headline(project);
   return (
     <Page
       title={project.name}
@@ -41,7 +38,7 @@ export function ProjectPage({ project, action, className, children }: Props) {
       notice={<StoppedNotice project={project} />}
       actions={
         <>
-          <Rooms project={project} inMeeting={inMeeting} />
+          <Rooms project={project} />
           {!problem && action}
           <DeleteProject project={project} />
         </>
@@ -52,9 +49,24 @@ export function ProjectPage({ project, action, className, children }: Props) {
   );
 }
 
-function Rooms({ project, inMeeting }: { project: Project; inMeeting: boolean }) {
+function adviceFor(project: Project) {
+  switch (stageOf(project)) {
+    case 'art':
+      return 'Look at the models, ask for any changes, then approve them.';
+    case 'demo':
+      return `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`;
+    default:
+      return 'Read the spec, ask for any changes, then approve it.';
+  }
+}
+
+function Rooms({ project }: { project: Project }) {
+  const { inMeeting, inArtRoom } = useRoute();
+  const hasArt = Boolean(project.build?.art?.length);
+  const inOffice = !inMeeting && !(inArtRoom && hasArt);
   const rooms = [
-    { name: 'Office', href: officeOf(project.id), Icon: Building2, isOpen: !inMeeting },
+    { name: 'Office', href: officeOf(project.id), Icon: Building2, isOpen: inOffice },
+    ...(hasArt ? [{ name: 'Art', href: artRoomOf(project.id), Icon: Palette, isOpen: inArtRoom }] : []),
     { name: 'Meeting', href: meetingOf(project.id), Icon: Users, isOpen: inMeeting },
   ];
   return (
@@ -71,7 +83,7 @@ function Rooms({ project, inMeeting }: { project: Project; inMeeting: boolean })
         >
           <Icon />
           {name}
-          {name === 'Meeting' && needsYou(project) && !isOpen && (
+          {href === roomThatNeedsYou(project) && needsYou(project) && !isOpen && (
             <span className="absolute -top-1 -right-1 size-2.5 bg-primary">
               <span className="sr-only">The team is waiting for you</span>
             </span>

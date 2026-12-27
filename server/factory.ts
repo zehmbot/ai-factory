@@ -5,24 +5,27 @@ import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { BRIEFS, writePrompt, type Brief } from './briefs.ts';
+import { BRIEFS, pieceTask, writePrompt, type Brief } from './briefs.ts';
 import { openAppBrowser } from './browser.ts';
 import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { GIVEN, keepFile, moveFiles } from './given-files.ts';
 import { GODOT_IMAGE, makeWindowsGame, WINDOWS_BUILDS } from './godot.ts';
-import { lookAtModel, makeModel, MODEL_GUIDE, modelFile, pictureOf } from './models.ts';
+import { lookAtModel, makeModel, MODEL_GUIDE, modelFile, pictureOf, viewsOf } from './models.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
 import { Paces } from './paces.ts';
 import {
   hasUnread,
+  nextPiece,
   stageOf,
+  type ArtPiece,
   type Build,
   type Energy,
   type Issue,
+  type Message,
   type Project,
   type Proposal,
   type RepoChoice,
@@ -61,6 +64,7 @@ const realOutside = (data: string): Outside => ({
   openBrowser: openAppBrowser,
 });
 
+type PlannedPiece = Pick<ArtPiece, 'name' | 'title' | 'details'>;
 type Step = (p: Project, signal: AbortSignal) => Promise<void>;
 type Run = { controller: AbortController; done: Promise<void> };
 
@@ -180,10 +184,66 @@ export class Factory {
 
   send(id: string, text: string, files: string[] = []) {
     const p = this.#find(id);
-    const known = files.filter((name) => p.files.some((file) => file.name === name));
-    p.chat.push({ who: 'you', text, ...(known.length > 0 && { files: known }) });
+    p.chat.push(messageOf(p, text, files));
     this.#save(p);
     if (!p.problem) this.#wake(p);
+  }
+
+  // In the art room
+
+  /** Tells the artist something about one model. An approved one is open again after that. */
+  sendAboutArt(id: string, name: string, text: string, files: string[] = []) {
+    const p = this.#find(id);
+    const piece = this.#findPiece(p, name);
+    piece.chat.push(messageOf(p, text, files));
+    if (piece.status === 'approved') piece.status = 'ready';
+    delete p.build!.artAlone;
+    this.#save(p);
+    if (!p.problem) this.#wake(p);
+  }
+
+  /** `pictureAt` says which version the user was looking at. */
+  approveArt(id: string, name: string, pictureAt: number) {
+    const p = this.#find(id);
+    const piece = this.#findPiece(p, name);
+    if (piece.status !== 'ready' || piece.making || hasUnread(piece)) {
+      throw new NotNow('The artist is still working on it.');
+    }
+    if (p.build!.models?.find((model) => model.name === name)?.pictureAt !== pictureAt) {
+      throw new NotNow('This model just changed. Have another look before you approve it.');
+    }
+    this.#approvePieces(p, [piece]);
+    if (!p.problem) this.#wake(p);
+  }
+
+  /** The artist finishes every model without waiting for the user again. */
+  leaveArtToTeam(id: string) {
+    const p = this.#find(id);
+    if (stageOf(p) !== 'art') throw new NotNow('There are no models to finish now.');
+    p.build!.artAlone = true;
+    this.#approvePieces(p, p.build!.art!.filter((piece) => piece.status === 'ready' && !piece.making && !hasUnread(piece)));
+    if (!p.problem) this.#wake(p);
+  }
+
+  #findPiece({ build }: Project, name: string) {
+    const piece = build?.art?.find((one) => one.name === name);
+    if (!piece) throw new NotNow('That model isn’t in the art room.');
+    return piece;
+  }
+
+  #approvePieces(p: Project, pieces: ArtPiece[]) {
+    const build = p.build!;
+    for (const piece of pieces) {
+      piece.status = 'approved';
+      piece.approvedAt = this.#pictureTime(p, piece.name);
+    }
+    // A model that changes in a finished game means the game must be tested and built again.
+    if (pieces.length > 0 && build.tested) {
+      Object.assign(build, { tested: false, reviewed: false, issues: [], round: 1 });
+      p.shipped = false;
+      if (p.repo) p.repo.pushed = false;
+    }
+    this.#save(p);
   }
 
   /** Approves whatever the team is showing: first the spec, later the app. */
@@ -239,10 +299,10 @@ export class Factory {
     return this.#outside.history.accounts();
   }
 
-  modelPicture(id: string, name: string) {
+  modelPicture(id: string, name: string, fromAllSides = false) {
     const { folder, build } = this.#find(id);
     if (!build?.models?.some((model) => model.name === name)) return null;
-    const file = join(folder!, pictureOf(name));
+    const file = join(folder!, fromAllSides ? viewsOf(name) : pictureOf(name));
     return isInside(folder!, file) ? file : null;
   }
 
@@ -328,6 +388,10 @@ export class Factory {
         return hasUnread(p) ? [this.#reply] : [];
       case 'split':
         return [this.#splitWork];
+      case 'art': {
+        const piece = nextPiece(p.build!);
+        return piece ? [this.#makePiece(piece)] : [];
+      }
       case 'build':
         return [this.#buildNext];
       case 'check':
@@ -411,20 +475,59 @@ export class Factory {
       reviewed: false,
       issues: [],
       pictureAt: null,
+      ...(answer.image === GODOT_IMAGE && { art: artPieces((answer.models as PlannedPiece[] | undefined) ?? []) }),
     };
     this.#finish(p, 'cto', answer.say, 'Handed out the work');
   };
+
+  /** The artist makes one model, or answers the user about it. */
+  readonly #makePiece =
+    (piece: ArtPiece): Step =>
+    async (p, signal) => {
+      const read = piece.chat.length;
+      const isNew = piece.status === 'waiting';
+      const { name, title } = piece;
+      const before = this.#pictureTime(p, name);
+      piece.making = true;
+      try {
+        const run: NonNullable<Kit['run']> = (script) => this.#outside.workshop.run(placeOf(p), script, signal);
+        const kit = this.#artistKit(p, { ...this.#readingKit(p), canEdit: true, run });
+        const { model } = kit;
+        kit.model = async (wanted) =>
+          wanted === name ? model!(name) : { text: `Make only "${name}" now.`, sheet: null, model: null };
+        const { task, ...rest } = BRIEFS.game.model;
+        const brief = { ...rest, task: [task, pieceTask(piece), MODEL_GUIDE].join('\n\n') };
+        const doing = isNew ? `Making the model: ${title}` : `Answering you about: ${title}`;
+        const { say } = await this.#work(p, 'art', doing, brief, signal, kit);
+        const after = this.#pictureTime(p, name);
+        if (!after) throw new Trouble(`I didn’t get a model of “${title}” done. Try again.`);
+        if (after !== before) {
+          await this.#outside.history.save(p.folder!, `feat: ${isNew ? 'add' : 'change'} the ${name} model`);
+        }
+        piece.answered = read;
+        piece.making = false;
+        piece.status = 'ready';
+        // An answer without a change leaves an approved model approved.
+        if (piece.approvedAt === after) piece.status = 'approved';
+        else if (p.build!.artAlone) this.#approvePieces(p, [piece]);
+        this.#finish(p, 'art', say, `Finished the model: ${title}`, piece.chat);
+      } finally {
+        piece.making = false;
+        this.#save(p);
+      }
+    };
+
+  readonly #pictureTime = ({ build }: Project, name: string) =>
+    build!.models?.find((model) => model.name === name)?.pictureAt;
 
   readonly #buildNext: Step = async (p, signal) => {
     const task = p.build!.tasks.find((t) => !t.done)!;
     const doing = task.kind === 'fix' ? `Fixing: ${task.title}` : `Building: ${task.title}`;
     const app = this.#liveApp(p);
     try {
-      const kit: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
       const makesModels = task.owner === 'art' && p.build!.image === GODOT_IMAGE;
-      if (makesModels) kit.model = (name) => this.#makeModel(p, name, kit.run!);
-      const given = p.files.filter(({ kind }) => kind === 'model').map(({ name }) => name);
-      if (makesModels && given.length > 0) kit.look = (name) => lookAtModel(p.folder!, given, name, kit.run!);
+      const usual: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
+      const kit = makesModels ? this.#artistKit(p, usual) : usual;
       const brief = forTask(p.kind, task, makesModels ? MODEL_GUIDE : '');
       const answer = await this.#work(p, task.owner, doing, brief, signal, kit);
       p.build!.models = p.build!.models?.filter(({ name }) => existsSync(join(p.folder!, modelFile(name))));
@@ -436,11 +539,24 @@ export class Factory {
     }
   };
 
+  #artistKit(p: Project, kit: Kit): Kit {
+    const run = kit.run!;
+    const given = p.files.filter(({ kind }) => kind === 'model').map(({ name }) => name);
+    return {
+      ...kit,
+      model: (name) => this.#makeModel(p, name, run),
+      ...(given.length > 0 && { look: (name) => lookAtModel(p.folder!, given, name, run) }),
+    };
+  }
+
   async #makeModel(p: Project, name: string, run: NonNullable<Kit['run']>) {
     const made = await makeModel(p.folder!, name, run);
     if (made.model) {
       const others = p.build!.models?.filter((model) => model.name !== name) ?? [];
       p.build!.models = [...others, made.model];
+      const piece = p.build!.art?.find((one) => one.name === name);
+      // Whatever the user approved needs their approval again once it looks different.
+      if (piece?.status === 'approved' && !p.build!.artAlone) piece.status = 'ready';
       this.#save(p);
     }
     return made;
@@ -602,11 +718,11 @@ export class Factory {
     return this.#desks.use(work, () => show('idle', 'Waiting for a colleague to finish'));
   }
 
-  #finish(p: Project, role: RoleId, say: string, done: string) {
+  #finish(p: Project, role: RoleId, say: string, done: string, chat = p.chat) {
     const { pace } = p.workers[role];
     if (pace) this.#paces.finish(p.kind, role, pace);
     setWorker(p, role, 'done', done);
-    p.chat.push({ who: role, text: say });
+    chat.push({ who: role, text: say });
     this.#save(p);
   }
 
@@ -659,6 +775,17 @@ export class Factory {
     return folder;
   }
 }
+
+function messageOf(p: Project, text: string, files: string[]): Message {
+  const known = files.filter((name) => p.files.some((file) => file.name === name));
+  return { who: 'you', text, ...(known.length > 0 && { files: known }) };
+}
+
+/** Two models can't share a file, so a repeated name counts once. */
+const artPieces = (models: PlannedPiece[]): ArtPiece[] =>
+  models
+    .filter(({ name }, i) => models.findIndex((other) => other.name === name) === i)
+    .map((model) => ({ ...model, status: 'waiting', making: false, chat: [], answered: 0 }));
 
 const placeOf = ({ id, folder, build }: Project): Place => ({
   id,

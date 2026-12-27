@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
 import { describeFiles, GIVEN } from './given-files.ts';
 import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
-import type { JobName, Project } from './project.ts';
+import type { ArtPiece, JobName, Project } from './project.ts';
 
 const HOUSE_RULES = `House rules:
 - You work in a small software factory. The person you work for is not a specialist.
@@ -85,8 +85,9 @@ const STYLE_RULES = `The art style:
 - The style the person asked for always wins over your own taste and over any default. Plan the look for it.
 - The crew makes all art in code or, for 3D games, in Blender. It has no image generator, and
   can only use artwork from elsewhere if the person gives it. Judge honestly how well it can make the style:
-  strong: flat, minimal, geometric, neon, low-poly 3D, toy-like, cartoon, simple pixel art and retro.
-  partly: hand-drawn, watercolour, comic, painted textures, detailed or smoothly animated pixel art.
+  strong: flat, minimal, geometric, neon, low-poly 3D, toy-like, cartoon, simple pixel art and retro, and for 3D
+  games also pixel-textured or hand-painted low-poly, with or without dark outlines.
+  partly: hand-drawn, watercolour, comic, detailed or smoothly animated pixel art.
   weak: realistic, photographic, anime characters, detailed illustrations.
 - Files the person gave change this. If they cover most of what people will see, the fit is strong.
 - If it isn't strong, say so in "say", tell them they can add their own files in the chat, and name the closest style the crew can make well. The person decides.
@@ -141,11 +142,12 @@ export type Brief<Answer> = {
   limits?: { minutes: number; turns: number };
 };
 
-const brief = <Answer>(name: JobName, task: string, answer: z.ZodType<Answer>): Brief<Answer> => ({
-  name,
-  task,
-  answer,
-});
+const brief = <Answer>(
+  name: JobName,
+  task: string,
+  answer: z.ZodType<Answer>,
+  limits?: Brief<Answer>['limits'],
+): Brief<Answer> => ({ name, task, answer, limits });
 
 function briefsFor(kind: Kind) {
   const { thing, rules, owners, test } = KINDS[kind];
@@ -171,6 +173,20 @@ function briefsFor(kind: Kind) {
       owner,
     }),
   );
+
+  const models = z
+    .array(
+      z.object({
+        name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/).describe('Its file name, such as goblin'),
+        title: z.string().describe('What the person reads, in one to four words'),
+        details: z.string().describe('What it is, its size in metres, how it should look, and which parts must move'),
+      }),
+    )
+    .max(6)
+    .describe(
+      'Only for games made with Godot in 3D, otherwise empty. The one to six models people will see most, for the person to approve before anything is built. The player\'s character comes first, because it sets the style for the rest',
+    );
+  const forGames: { models?: typeof models } = isGame ? { models } : {};
 
   return {
     research: brief(
@@ -230,7 +246,24 @@ function briefsFor(kind: Kind) {
     splitWork: brief(
       'split',
       `The proposal is approved. Split the work into as few tasks as it needs, one to six, built one after another. Something tiny is one task. Build only what the proposal lists. The first task makes the smallest version that starts${isGame ? ' and can be played' : ''}. Each later task adds something a person can see working. Choose the Docker image for the approved stack.\n\n${runs}\n\n${WORKSHOP_RULES}`,
-      z.object({ image, tasks: tasks.min(1), say }),
+      z.object({ image, tasks: tasks.min(1), ...forGames, say }),
+    ),
+    model: brief(
+      'model',
+      `You are in the art room, working on one 3D model for this game with the person who asked for it. Nothing
+else is built yet, so make only this model. No scenes, scripts or tests, and don't run the game.
+- If the person wrote to you, do what they asked and keep what they already liked. If they only asked a
+  question, answer it and change nothing.
+- If they gave reference pictures, look at each one with Read before you start, and get as close to its style,
+  shapes and colours as you can.
+- Never change another model. Look at the finished ones, so this one belongs with them.
+- Before you answer, compare your last pictures with the references and the approved look once more.`,
+      z.object({
+        say: z
+          .string()
+          .describe('What you tell the person about this model, one to three sentences. Be honest about what does not match yet'),
+      }),
+      { minutes: 20, turns: 60 },
     ),
     buildTask: brief(
       'build',
@@ -266,6 +299,31 @@ const APPROVED_SAMPLE = `The person approved this look: sample/picture.jpg. Look
 anything people will see. The game must look like it, or better. Reuse what is useful from sample/, such as the
 recipes in sample/models/, by copying it. Never change sample/ itself.`;
 
+const describeMessages = (chat: Project['chat']) =>
+  chat
+    .map(({ who, text, files = [] }) =>
+      [`${who}: ${text}`, ...files.map((name) => `(${who} added ${GIVEN}/${name})`)].join(' '),
+    )
+    .join('\n');
+
+/** What was decided in the art room, so nobody has to ask again. */
+const describeArt = (art: ArtPiece[]) => `Models from the art room:
+${art
+  .map(({ name, title, details, status, chat }) => {
+    const wishes = chat.filter(({ who }) => who === 'you');
+    const said = wishes.length > 0 ? `\n  The person said about it:\n${describeMessages(wishes).replaceAll(/^/gm, '  ')}` : '';
+    const progress = { waiting: 'not made yet', ready: 'waiting for approval', approved: 'approved' }[status];
+    return `- models/${name}.glb (${title}, ${progress}): ${details}${said}`;
+  })
+  .join('\n')}
+The person approved these models themselves. Use them as they are, and change an approved one only if your task
+says so. It then goes back to the person for approval.`;
+
+/** The rest of an art room job: which model it is about, and what was said about it. */
+export const pieceTask = ({ name, title, details, chat }: ArtPiece) =>
+  `Make ${title} as models/${name}.json and models/${name}.glb.
+${details}${chat.length > 0 ? `\n\nYour conversation about this model:\n${describeMessages(chat)}` : ''}`;
+
 const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
 
 export function writePrompt(p: Project, task: string) {
@@ -282,11 +340,7 @@ export function writePrompt(p: Project, task: string) {
   }
   if (p.files.length > 0) parts.push(describeFiles(p.files));
   if (p.sample?.pictureAt) parts.push(p.approved ? APPROVED_SAMPLE : SAMPLE_IN_MEETING);
-  if (chat.length > 0) {
-    const lines = chat.map(({ who, text, files = [] }) =>
-      [`${who}: ${text}`, ...files.map((name) => `(${who} added ${GIVEN}/${name})`)].join(' '),
-    );
-    parts.push(`Conversation so far:\n${lines.join('\n')}`);
-  }
+  if (work?.art?.length) parts.push(describeArt(work.art));
+  if (chat.length > 0) parts.push(`Conversation so far:\n${describeMessages(chat)}`);
   return [...parts, `Your task: ${task}`, HOUSE_RULES].join('\n\n');
 }

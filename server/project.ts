@@ -9,6 +9,7 @@ export type Stage =
   | 'stack'
   | 'meeting'
   | 'split'
+  | 'art'
   | 'build'
   | 'check'
   | 'demo'
@@ -45,6 +46,26 @@ export type Task = Issue & { kind: 'feat' | 'fix'; done: boolean };
 /** A 3D model the crew made. `name` is its file name, without the ending. */
 export type Model = { name: string; description: string; pictureAt: number };
 
+/** `files` are the names of files that came with the message. */
+export type Message = { who: Seat; text: string; files?: string[] };
+
+/** A model the user approves in the art room. Its picture is in the build's models, under the same name. */
+export type ArtPiece = {
+  name: string;
+  title: string;
+  /** What it should be, from the CTO. */
+  details: string;
+  status: 'waiting' | 'ready' | 'approved';
+  /** The picture of the version the user approved last. */
+  approvedAt?: number;
+  /** The artist is on it right now. */
+  making: boolean;
+  /** Between the user and the artist, about this model only. */
+  chat: Message[];
+  /** How many of those messages the artist has already read. */
+  answered: number;
+};
+
 export type Build = {
   /** The official Docker image the app runs in. */
   image: string;
@@ -59,6 +80,10 @@ export type Build = {
   windowsGame?: string;
   /** Only games made with Godot have them. */
   models?: Model[];
+  /** The models to approve before the game is built around them. The main character comes first. */
+  art?: ArtPiece[];
+  /** The user lets the artist finish the models without them. */
+  artAlone?: boolean;
   /** When the latest screenshot was taken. */
   pictureAt: number | null;
 };
@@ -73,6 +98,7 @@ export type JobName =
   | 'settle'
   | 'reply'
   | 'split'
+  | 'model'
   | 'build'
   | 'fix'
   | 'test'
@@ -159,8 +185,7 @@ export type Project = {
   files: GivenFile[];
   /** Games only. */
   sample: Sample | null;
-  /** `files` are the names of files that came with the message. */
-  chat: { who: Seat; text: string; files?: string[] }[];
+  chat: Message[];
   /** How many chat messages the team has already read. */
   answered: number;
   workers: Record<RoleId, Worker>;
@@ -198,13 +223,25 @@ export function stageOf(p: Project): Stage {
   if (!p.stackSettled) return 'stack';
   if (!p.approved) return 'meeting';
   if (!build) return 'split';
+  if (build.art?.some(({ status }) => status !== 'approved')) return 'art';
   if (build.tasks.some((task) => !task.done)) return 'build';
   if (!build.tested || !build.reviewed) return 'check';
   return p.shipped ? 'done' : 'demo';
 }
 
-export const hasUnread = ({ chat, answered }: Project) =>
+export const hasUnread = ({ chat, answered }: Pick<Project, 'chat' | 'answered'>) =>
   chat.slice(answered).some((message) => message.who === 'you');
+
+/**
+ * What the artist does next in the art room. The first model sets the style, so the others wait until the
+ * user likes it. Null means the artist waits for the user.
+ */
+export function nextPiece({ art = [], artAlone }: Build): ArtPiece | null {
+  const asked = art.find(hasUnread);
+  if (asked) return asked;
+  const styleIsClear = artAlone || art.every(({ status }) => status === 'waiting') || art.some(({ status }) => status === 'approved');
+  return (styleIsClear && art.find(({ status }) => status === 'waiting')) || null;
+}
 
 /** Who sits around the table when this project next has a meeting. */
 export function guestsOf({ kind, approved, sample }: Project): RoleId[] {
