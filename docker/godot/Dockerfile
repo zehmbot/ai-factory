@@ -1,5 +1,5 @@
 # Godot with only the export templates the factory uses, browser (to play-test) and Windows, and
-# Blender to make the 3D models.
+# Blender to make the 3D models. Blender's Python also makes the sounds.
 FROM debian:trixie-slim AS download
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip
 WORKDIR /download
@@ -22,14 +22,19 @@ RUN rm -rf blender/5.3/scripts/addons_core/cycles/lib blender/5.3/datafiles/loca
 
 FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 libegl1 libgl1 libice6 libsm6 \
-  libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 && rm -rf /var/lib/apt/lists/*
+  libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 vorbis-tools && rm -rf /var/lib/apt/lists/*
 COPY --from=blender /download/blender /opt/blender
 COPY --from=download /download/godot /usr/local/bin/godot
 COPY --from=download /download/templates /opt/godot-templates
 ENV HOME=/tmp
 RUN mkdir -p /tmp/.local/share/godot/export_templates && ln -s /opt/godot-templates /tmp/.local/share/godot/export_templates/4.8.stable
+# Only this one package, because Blender brings numpy.
+RUN /opt/blender/5.3/python/bin/python3.13 -m ensurepip && /opt/blender/5.3/python/bin/python3.13 -m pip install \
+  --no-cache-dir --no-deps --only-binary :all: --target /opt/sound-maker/lib scipy==1.18.1
 COPY godot-game.mjs /usr/local/bin/godot-game
 COPY starter /opt/godot-starter
 COPY model-maker /opt/model-maker
-RUN chmod +x /usr/local/bin/godot-game /opt/model-maker/make-model \
+COPY sound-maker /opt/sound-maker
+RUN chmod +x /usr/local/bin/godot-game /opt/model-maker/make-model /opt/sound-maker/make-sounds \
+ && ln -s /opt/sound-maker/make-sounds /usr/local/bin/make-sounds \
  && ln -s /opt/blender/blender /usr/local/bin/blender && ln -s /opt/model-maker/make-model /usr/local/bin/make-model

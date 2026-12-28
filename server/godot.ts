@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Proposal } from './project.ts';
 
 /** Godot with Blender. Change the tag whenever docker/godot changes, so everyone gets the new one. */
-export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-5';
+export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-6';
 export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
 
 /** Whether the team agreed to make this with Godot. */
@@ -57,6 +57,7 @@ export const GODOT_RULES = `How Godot games work here:
   Leave models/ to the artist, with the .png files Godot puts there. Models bring their own painted textures
   and outlines, so don't replace their materials. A .glb the person gave loads the same way, with its own names and
   animations.
+- Sounds and music come from scripts in sounds/, made with the make_sounds tool.
 - For a retro or pixel look in 3D, draw the game in a small SubViewport and enlarge it without smoothing.
 - Make it look finished, in the approved style. Unless that style asks for something else: a sky and fog that set a mood, a warm key light with shadows, a few colours
   that belong together, materials with some variety, and small movements everywhere. Bare grey

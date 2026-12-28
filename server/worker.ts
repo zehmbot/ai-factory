@@ -127,6 +127,8 @@ function describe({ message }: SDKAssistantMessage, folder = '') {
         return [`Trying the app${input.path ? ` at ${input.path}` : ''}`];
       case 'mcp__workshop__make_model':
         return [`Making a 3D model: ${input.name}`];
+      case 'mcp__workshop__make_sounds':
+        return [`Making sounds: ${input.name}`];
       case 'mcp__workshop__compare_model':
         return ['Comparing it with your picture'];
       case 'mcp__workshop__look_at_model':

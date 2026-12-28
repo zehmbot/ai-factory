@@ -38,6 +38,7 @@ import {
 } from './project.ts';
 import { newProject, setWorker, specFile, stopWorker, upgrade } from './records.ts';
 import { SAMPLE_PICTURE, Samples } from './samples.ts';
+import { makeSounds, SOUND_GUIDE } from './sounds.ts';
 import { prepareWorkspace, readSettings, saveSettings } from './settings.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
@@ -536,10 +537,14 @@ export class Factory {
     const doing = task.kind === 'fix' ? `Fixing: ${task.title}` : `Building: ${task.title}`;
     const app = this.#liveApp(p);
     try {
-      const makesModels = task.owner === 'art' && p.build!.image === GODOT_IMAGE;
+      const isGodot = p.build!.image === GODOT_IMAGE;
+      const makesModels = isGodot && task.owner === 'art';
+      const makesSounds = isGodot && task.owner === 'gamedev';
       const usual: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
       const kit = makesModels ? this.#artistKit(p, usual) : usual;
-      const brief = forTask(p.kind, task, makesModels ? MODEL_GUIDE : '');
+      if (makesSounds) kit.sounds = (name) => makeSounds(p.folder!, name, kit.run!);
+      const guides = [...(makesModels ? [MODEL_GUIDE] : []), ...(makesSounds ? [SOUND_GUIDE] : [])];
+      const brief = forTask(p.kind, task, guides.join('\n\n'));
       const answer = await this.#work(p, task.owner, doing, brief, signal, kit);
       p.build!.models = p.build!.models?.filter(({ name }) => existsSync(join(p.folder!, modelFile(name))));
       await this.#outside.history.save(p.folder!, `${task.kind}: ${task.title}`);

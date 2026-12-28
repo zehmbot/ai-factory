@@ -1,0 +1,6 @@
+#!/bin/sh
+# Prints a report. The factory has checked the name.
+#   make-sounds <name>    runs sounds/<name>.py, which writes its sounds beside it
+set -e
+cd /app/sounds
+/opt/blender/5.3/python/bin/python3.13 -B /opt/sound-maker/build_sounds.py "$1" 2>/tmp/sounds.log || { tail -n 15 /tmp/sounds.log; exit 1; }

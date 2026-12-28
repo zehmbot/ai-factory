@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import type { LiveApp } from './live-app.ts';
 import { Comparison, type Made } from './models.ts';
+import type { MadeSounds } from './sounds.ts';
 import { AppDidNotStart } from './workshop.ts';
 
 type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
@@ -22,6 +23,8 @@ export type Kit = {
   app?: LiveApp;
   /** Builds the 3D model with this name from its recipe. */
   model?: (name: string) => Promise<Made>;
+  /** Makes the sounds this script describes. */
+  sounds?: (name: string) => Promise<MadeSounds>;
   /** Puts a 3D model beside a picture the user gave. */
   compare?: (comparison: Comparison) => Promise<Made>;
   /** Shows a 3D model the user gave. */
@@ -31,7 +34,7 @@ export type Kit = {
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 const EDIT_TOOLS = ['Write', 'Edit'];
 
-export function toolsFor({ folder, canEdit, run, app, model, compare, look }: Kit): Partial<Options> {
+export function toolsFor({ folder, canEdit, run, app, model, compare, look, sounds }: Kit): Partial<Options> {
   const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
   const custom = [
     ...(run ? [runTool(run)] : []),
@@ -39,6 +42,7 @@ export function toolsFor({ folder, canEdit, run, app, model, compare, look }: Ki
     ...(model ? [makeModelTool(model)] : []),
     ...(compare ? [compareTool(compare)] : []),
     ...(look ? [lookTool(look)] : []),
+    ...(sounds ? [soundsTool(sounds)] : []),
   ];
   return {
     cwd: folder,
@@ -116,7 +120,7 @@ const tryAppTool = (app: LiveApp) =>
         ...(sight.errors.length > 0 ? [`Errors:\n${sight.errors.join('\n')}`] : []),
       ];
       return {
-        content: [{ type: 'text', text: report.join('\n\n') }, ...sight.pictures.map(asImage)],
+        content: [{ type: 'text', text: report.join('\n\n') }, ...sight.pictures.map((picture) => asImage(picture))],
       };
     },
   );
@@ -128,6 +132,18 @@ const makeModelTool = (make: NonNullable<Kit['model']>) =>
       'models/<name>.py. Returns its size, any problems, pictures from four sides, and frames of its animations.',
     { name: z.string().describe('Such as fox') },
     async ({ name }) => showMade(await make(name)),
+  );
+
+const soundsTool = (make: NonNullable<Kit['sounds']>) =>
+  tool(
+    'make_sounds',
+    'Makes all sounds and music described in sounds/<name>.py. Returns their length, loudness and pitch, any ' +
+      'problems, and a picture of each.',
+    { name: z.string().describe('Such as effects or music') },
+    async ({ name }) => {
+      const { text, picture } = await make(name);
+      return { content: [{ type: 'text', text }, ...(picture ? [asImage(picture, 'image/png')] : [])] };
+    },
   );
 
 const compareTool = (compare: NonNullable<Kit['compare']>) =>
@@ -151,10 +167,10 @@ const showMade = ({ text, sheet, moves }: Made) => ({
   content: [{ type: 'text' as const, text }, ...[sheet, moves].flatMap((picture) => (picture ? [asImage(picture)] : []))],
 });
 
-const asImage = (picture: Buffer) => ({
+const asImage = (picture: Buffer, mimeType = 'image/jpeg') => ({
   type: 'image' as const,
   data: picture.toString('base64'),
-  mimeType: 'image/jpeg',
+  mimeType,
 });
 
 /** Refuses any path outside the project folder, even through a link inside it. */
