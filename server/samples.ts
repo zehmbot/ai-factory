@@ -24,7 +24,8 @@ const PAGE_IMAGE = 'node:24-slim';
 const TASK = `Make one sample picture for the meeting, so the person can judge the art style before the
 game is built. Build one small, still scene as the game would really show it, with the same camera: the
 player's character, one or two things they meet, and a piece of the world around them.
-- It is only about how it looks. No rules, menus, sound, tests or README.
+- It is only about how it looks. No rules, menus, sound, tests or README. No words, numbers, bars or icons
+  either, because the picture later lies behind the real screens.
 - Follow the style and look in the proposal exactly. If the person gave files, use them as they asked.
 - Use the engine from the proposed stack. For Godot, begin with "godot-game new". For anything else, make
   one page, and a start.sh that serves it on 0.0.0.0 and the port in $PORT with a few lines of Node.js

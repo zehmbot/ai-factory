@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
 import { describeFiles, GIVEN } from './given-files.ts';
 import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
-import type { ArtPiece, JobName, Project, SoundPiece } from './project.ts';
+import type { ArtPiece, JobName, Project, ScreenPiece, SoundPiece } from './project.ts';
 import { scriptOf } from './sounds.ts';
 
 const HOUSE_RULES = `House rules:
@@ -68,8 +68,9 @@ const KINDS: Record<
     thing: 'browser game',
     rules: `\n\n${GAME_RULES}`,
     owners: {
-      gamedev: 'rules, movement, controls and screens',
+      gamedev: 'rules, movement, controls, and connecting the screens to the game',
       art: 'how it looks and moves: characters, 3D models, backgrounds, effects',
+      design: 'how the screens look: start, display during play, menus and the end',
       sound: 'sound effects and music, and playing them at the right moment',
       level: 'levels, difficulty and pacing',
     },
@@ -203,7 +204,21 @@ function briefsFor(kind: Kind) {
     .describe(
       'Only for games made with Godot, otherwise empty. Every sound the game needs, for the person to approve before anything is built: six to fourteen effects, and one or two pieces of music',
     );
-  const forGames: { models?: typeof models; sounds?: typeof sounds } = isGame ? { models, sounds } : {};
+  const uiScreens = z
+    .array(
+      z.object({
+        name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/).describe('Its file name, such as start, hud, pause, win or lose'),
+        title: z.string().describe('What the person reads, in one to three words'),
+        details: z.string().describe('When it shows, what is on it, and what the player can do there'),
+      }),
+    )
+    .max(8)
+    .describe(
+      'Only for games made with Godot, otherwise empty. Every screen from the approved proposal, for the person to approve before anything is built: usually the start, the display during play, pause, and the end',
+    );
+  const forGames: { models?: typeof models; sounds?: typeof sounds; screens?: typeof uiScreens } = isGame
+    ? { models, sounds, screens: uiScreens }
+    : {};
 
   return {
     research: brief(
@@ -285,6 +300,28 @@ else is built yet, so make only this model. No scenes, scripts or tests, and don
           .describe('What you tell the person about this model, one to three sentences. Be honest about what does not match yet'),
       }),
       { minutes: 45, turns: 110 },
+    ),
+    screens: brief(
+      'screens',
+      `You are in the art room, working on the screens of this game with the person who asked for it. The game itself
+isn't built yet. This folder is a small Godot project that is already set up and only shows your screens.
+- Keep to the approved proposal: its screens, its look, its colours and its words.
+- If the person wrote to you about a screen, do what they asked and keep what they already liked. If they only
+  asked a question, answer it and change nothing.
+- Leave the other screens as they are, unless the change is about something they share, such as the letters. Then
+  say so in your answer.
+- Work only in ui/. Don't change project.godot, scenes/ or scripts/.`,
+      z.object({
+        answers: z
+          .array(
+            z.object({
+              name: z.string().describe('The name of the screen'),
+              say: z.string().describe('What you tell the person about this screen, one or two plain sentences: the idea behind it, or what you changed'),
+            }),
+          )
+          .describe('One answer for every screen you were asked for'),
+      }),
+      { minutes: 45, turns: 130 },
     ),
     sounds: brief(
       'sound',
@@ -375,6 +412,27 @@ ${sounds
 The person approved these sounds themselves. Play them as they are, at the moments described. Numbered files are
 versions of one effect, to choose from at random. The other files of a piece of music are layers that play together.`;
 
+/** What was decided about the screens, and where they are. */
+const describeScreens = (pieces: ScreenPiece[]) => `Screens from the art room:
+${pieces
+  .map(({ name, title, details, status, chat }) => {
+    const wishes = chat.filter(({ who }) => who === 'you');
+    const said = wishes.length > 0 ? `\n  The person said about it:\n${describeMessages(wishes).replaceAll(/^/gm, '  ')}` : '';
+    return `- ui/${name}.tscn (${title}, ${status}): ${details}${said}`;
+  })
+  .join('\n')}
+The person approved these screens themselves. Use them as they are.`;
+
+/** The rest of a screens job: which ones are due, and what was said about each. */
+export const screensTask = (due: ScreenPiece[]) =>
+  `Work on these screens, each as ui/<name>.tscn with exactly its name:
+${due
+  .map(({ name, title, details, status, chat }) => {
+    const talk = chat.length > 0 ? `\n  Your conversation about it:\n${describeMessages(chat).replaceAll(/^/gm, '  ')}` : '';
+    return `- ${name} (${title}, ${status === 'waiting' ? 'new' : 'already made'}): ${details}${talk}`;
+  })
+  .join('\n')}`;
+
 /** The rest of a sound room job: which sounds are due, and what was said about each. */
 export const soundsTask = (due: SoundPiece[]) =>
   `Work on these, all in sounds/${scriptOf(due[0]!)}.py, each with exactly its name:
@@ -408,6 +466,7 @@ export function writePrompt(p: Project, task: string) {
   if (p.sample?.pictureAt) parts.push(p.approved ? APPROVED_SAMPLE : SAMPLE_IN_MEETING);
   if (work?.art?.length) parts.push(describeArt(work.art));
   if (work?.sounds?.length) parts.push(describeSounds(work.sounds));
+  if (work?.screens?.length) parts.push(describeScreens(work.screens));
   if (chat.length > 0) parts.push(`Conversation so far:\n${describeMessages(chat)}`);
   return [...parts, `Your task: ${task}`, HOUSE_RULES].join('\n\n');
 }

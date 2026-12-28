@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import type { LiveApp } from './live-app.ts';
 import { Comparison, type Made } from './models.ts';
+import type { MadePictures } from './screens.ts';
 import type { MadeSounds } from './sounds.ts';
 import { AppDidNotStart } from './workshop.ts';
 
@@ -25,6 +26,8 @@ export type Kit = {
   model?: (name: string) => Promise<Made>;
   /** Makes the sounds this script describes. */
   sounds?: (name: string) => Promise<MadeSounds>;
+  /** Draws the frames, buttons and icons this script describes. */
+  pictures?: (name: string) => Promise<MadePictures>;
   /** Puts a 3D model beside a picture the user gave. */
   compare?: (comparison: Comparison) => Promise<Made>;
   /** Shows a 3D model the user gave. */
@@ -34,7 +37,7 @@ export type Kit = {
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 const EDIT_TOOLS = ['Write', 'Edit'];
 
-export function toolsFor({ folder, canEdit, run, app, model, compare, look, sounds }: Kit): Partial<Options> {
+export function toolsFor({ folder, canEdit, run, app, model, compare, look, sounds, pictures }: Kit): Partial<Options> {
   const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
   const custom = [
     ...(run ? [runTool(run)] : []),
@@ -43,6 +46,7 @@ export function toolsFor({ folder, canEdit, run, app, model, compare, look, soun
     ...(compare ? [compareTool(compare)] : []),
     ...(look ? [lookTool(look)] : []),
     ...(sounds ? [soundsTool(sounds)] : []),
+    ...(pictures ? [picturesTool(pictures)] : []),
   ];
   return {
     cwd: folder,
@@ -140,6 +144,18 @@ const soundsTool = (make: NonNullable<Kit['sounds']>) =>
     'Makes all sounds and music described in sounds/<name>.py. Returns their length, loudness and pitch, any ' +
       'problems, and a picture of each.',
     { name: z.string().describe('Such as effects or music') },
+    async ({ name }) => {
+      const { text, picture } = await make(name);
+      return { content: [{ type: 'text', text }, ...(picture ? [asImage(picture, 'image/png')] : [])] };
+    },
+  );
+
+const picturesTool = (make: NonNullable<Kit['pictures']>) =>
+  tool(
+    'make_pictures',
+    'Draws all pictures described in ui/<name>.py, such as frames, buttons and icons. Returns their sizes and a ' +
+      'picture of all of them, enlarged.',
+    { name: z.string().describe('Such as frames or icons') },
     async ({ name }) => {
       const { text, picture } = await make(name);
       return { content: [{ type: 'text', text }, ...(picture ? [asImage(picture, 'image/png')] : [])] };

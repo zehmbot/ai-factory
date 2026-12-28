@@ -85,26 +85,24 @@ export type ArtPiece = {
   answered: number;
 };
 
-/** A sound or a piece of music the user approves in the sound room. */
-export type SoundPiece = {
-  name: string;
-  title: string;
-  /** When it plays and how it should feel, from the CTO. */
-  details: string;
-  kind: 'effect' | 'music';
-  status: 'waiting' | 'ready' | 'approved';
-  /** The Sound Designer is on it right now. */
-  making: boolean;
-  /** In sounds/: the versions of an effect, or the layers of music that play together. */
-  files: string[];
-  /** Changes whenever the sound itself does. */
+/** Something the user approves that is made together with others like it. */
+type MadePiece = Omit<ArtPiece, 'approvedAt'> & {
+  /** Changes whenever the piece itself does. */
   print: string;
   madeAt: number | null;
   /** The version the user approved last. */
   approvedAt?: number;
-  chat: Message[];
-  answered: number;
 };
+
+/** A sound or a piece of music, from the sound room. */
+export type SoundPiece = MadePiece & {
+  kind: 'effect' | 'music';
+  /** In sounds/: the versions of an effect, or the layers of music that play together. */
+  files: string[];
+};
+
+/** A screen of the game, such as the start or what is shown during play. */
+export type ScreenPiece = MadePiece;
 
 export type Build = {
   /** The official Docker image the app runs in. */
@@ -127,6 +125,8 @@ export type Build = {
   sounds?: SoundPiece[];
   /** The user lets the Sound Designer finish without them. */
   soundsAlone?: boolean;
+  screens?: ScreenPiece[];
+  screensAlone?: boolean;
   /** When the latest screenshot was taken. */
   pictureAt: number | null;
 };
@@ -143,6 +143,7 @@ export type JobName =
   | 'split'
   | 'model'
   | 'sound'
+  | 'screens'
   | 'build'
   | 'fix'
   | 'test'
@@ -267,7 +268,8 @@ export function stageOf(p: Project): Stage {
   if (!p.stackSettled) return 'stack';
   if (!p.approved) return 'meeting';
   if (!build) return 'split';
-  if ([...(build.art ?? []), ...(build.sounds ?? [])].some(({ status }) => status !== 'approved')) return 'art';
+  const reviewed = [...(build.art ?? []), ...(build.sounds ?? []), ...(build.screens ?? [])];
+  if (reviewed.some(({ status }) => status !== 'approved')) return 'art';
   if (build.tasks.some((task) => !task.done)) return 'build';
   if (!build.tested || !build.reviewed) return 'check';
   return p.shipped ? 'done' : 'demo';
@@ -296,6 +298,10 @@ export function nextSounds({ sounds = [] }: Build): SoundPiece[] {
   const first = due.find(hasUnread) ?? due.find(({ kind }) => kind === 'effect') ?? due[0];
   return due.filter(({ kind }) => kind === first?.kind);
 }
+
+/** What the UI Designer does next: every screen that is due, in one go, so they belong together. */
+export const nextScreens = ({ screens = [] }: Build): ScreenPiece[] =>
+  screens.filter((piece) => piece.status === 'waiting' || hasUnread(piece));
 
 type Reviewed = Pick<ArtPiece, 'status' | 'making' | 'chat' | 'answered'>;
 

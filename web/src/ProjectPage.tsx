@@ -49,7 +49,7 @@ export function ProjectPage({ project, action, className, children }: Props) {
 }
 
 function adviceFor(project: Project, room: Room) {
-  if (room === 'art') return 'Look at the models, ask for any changes, then approve them.';
+  if (room === 'art') return 'Look at the models and screens, ask for any changes, then approve them.';
   if (room === 'sound') return 'Listen to the sounds, ask for any changes, then approve them.';
   if (stageOf(project) === 'demo') return `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`;
   return 'Read the spec, ask for any changes, then approve it.';
@@ -57,10 +57,10 @@ function adviceFor(project: Project, room: Room) {
 
 function Rooms({ project }: { project: Project }) {
   const { room: current } = useRoute();
-  const { art, sounds } = project.build ?? {};
+  const { art = [], screens = [], sounds } = project.build ?? {};
   const waiting = roomsThatNeedYou(project);
   const doors = [
-    ...(art?.length ? [{ name: 'Art', room: 'art' as const, Icon: Palette }] : []),
+    ...(art.length + screens.length > 0 ? [{ name: 'Art', room: 'art' as const, Icon: Palette }] : []),
     ...(sounds?.length ? [{ name: 'Sound', room: 'sound' as const, Icon: AudioLines }] : []),
     { name: 'Meeting', room: 'meeting' as const, Icon: Users },
   ].map((door) => ({ ...door, href: roomOf(project.id, door.room), isOpen: door.room === current, needsYou: waiting.includes(door.room) }));

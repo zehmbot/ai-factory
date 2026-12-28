@@ -7,8 +7,9 @@ working web app or browser game.
 2. **You approve the spec and the stack** in the meeting room, or ask for changes. For a game, the
    team says honestly how well it can make the art style and shows a sample picture, and you can still change it.
    You can also give the team files in the chat: pictures, .glb models, sounds and fonts.
-3. **For a game made with Godot, you approve the models and the sounds** before the game is built. In the art room
-   you turn each model around, play its animations and talk to the artist. In the sound room you listen to every
+3. **For a game made with Godot, you approve the models, the screens and the sounds** before the game is built. In
+   the art room you turn each model around, play its animations, try the screens, and talk to whoever makes them. In
+   the sound room you listen to every
    effect and the music, and talk to the Sound Designer.
 4. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
@@ -48,8 +49,8 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 
 ## How it fits together
 
-Everything is TypeScript, except the files in `docker/godot/model-maker/` and `docker/godot/sound-maker/`, because Blender only understands
-Python. The server uses Node.js and Hono, the interface React with Tailwind CSS, shadcn/ui and three.js, the
+Everything is TypeScript, except the kits in `docker/godot/` that make models, sounds and pictures. They use the Python that comes with
+Blender. The server uses Node.js and Hono, the interface React with Tailwind CSS, shadcn/ui and three.js, the
 workers the Claude Agent SDK, and saved projects SQLite.
 
 | Part | Job |
@@ -67,12 +68,15 @@ workers the Claude Agent SDK, and saved projects SQLite.
 | `server/workshop.ts` | Runs the crew's code in Docker |
 | `server/browser.ts` | The browser workers try things in. For games, time stands still between their moves |
 | `server/models.ts` | The recipes 3D models are made from, and the guide the Technical Artist follows |
+| `server/screens.ts` | Sets up, photographs and hands over the screens, and the guide for making good ones |
 | `server/sounds.ts` | Runs the sound scripts, and the guide for making good ones |
 | `server/samples.ts` | Makes the sample picture of a game's art style, beside the meeting |
 | `server/given-files.ts` | Checks and keeps the files you give the team |
 | `docker/godot/` | Godot and Blender in Docker, with a starting point for new games |
 | `docker/godot/model-maker/` | Builds the models: props and voxel art from recipes (`build.py`), and animated characters from scripts (`character.py`) |
 | `docker/godot/sound-maker/` | Makes sound effects and music from scripts, with models of real things such as strings, metal and throats |
+| `docker/godot/picture-maker/` | Draws frames, buttons and icons for the screens of games |
+| `docker/godot/screens/` | A small Godot project that shows the screens one by one |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |
 | `server/app.ts` | Local web server |
@@ -89,6 +93,9 @@ For live reloading of the interface, keep the factory running and open `npm run 
 
 To add a kind of project, add its crew to `server/crews.ts`, its rules to `server/briefs.ts`, and its
 characters to `web/src/art/` and `web/src/floor/`.
+
+The fonts for games come from [Fontsource](https://fontsource.org), each under its own open licence, which is copied into the
+game with it.
 
 Role descriptions come from [agency-agents](https://github.com/msitarzewski/agency-agents) under the
 MIT licence in `server/roles/LICENSE`, except the Game Developer, which was written for this project. The

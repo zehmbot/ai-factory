@@ -36,10 +36,10 @@ export function App() {
   else if (inSettings) {
     page = <SettingsPage saved={snapshot.settings} canChooseFolder={snapshot.canChooseFolder} />;
   } else if (project) {
-    const { art, sounds } = project.build ?? {};
+    const { art = [], screens = [], sounds } = project.build ?? {};
     let Room = Office;
     if (route.room === 'meeting') Room = MeetingRoom;
-    else if (route.room === 'art' && art?.length) Room = ArtRoom;
+    else if (route.room === 'art' && art.length + screens.length > 0) Room = ArtRoom;
     else if (route.room === 'sound' && sounds?.length) Room = SoundRoom;
     page = <Room key={project.id} project={project} />;
   }

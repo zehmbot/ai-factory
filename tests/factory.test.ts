@@ -663,7 +663,7 @@ test('the team can finish the art without you', async () => {
   factory.leaveArtToTeam(id);
   await reach('demo');
   expect(project().build!.art!.every(({ status }) => status === 'approved')).toBe(true);
-  expect(() => factory.leaveArtToTeam(id)).toThrow('no models to finish');
+  expect(() => factory.leaveArtToTeam(id)).toThrow('no art to finish');
   expect(() => factory.sendAboutArt(id, 'ghost', 'Hi')).toThrow('isn’t in the art room');
 });
 
@@ -740,9 +740,9 @@ test('you approve every sound before the game is built', async () => {
   expect(factory.soundFile(id, 'hit', 1)).toContain('hit-2.wav');
   expect(factory.soundFile(id, 'hit', 2)).toBeNull();
 
-  factory.approveSounds(id, heard('hit', 'step'));
+  factory.approveMade(id, 'sounds', heard('hit', 'step'));
   expect(stageOf(project())).toBe('art');
-  factory.approveSounds(id, heard('theme'));
+  factory.approveMade(id, 'sounds', heard('theme'));
   await reach('demo');
   expect(saved).toEqual(expect.arrayContaining(['feat: add the effects', 'feat: add the music']));
   expect(jobs.findLast(({ role }) => role === 'gamedev')!.prompt).toContain('sounds/hit-1.wav, sounds/hit-2.wav');
@@ -752,20 +752,20 @@ test('a change to one sound leaves the others approved', async () => {
   const { id, content } = await reachSoundRoom();
   await allMade();
   const old = heard('hit');
-  factory.approveSounds(id, heard('step'));
+  factory.approveMade(id, 'sounds', heard('step'));
   content['hit-1.wav'] = 'heavier';
-  factory.sendAboutSound(id, 'hit', 'Make it heavier');
-  expect(() => factory.approveSounds(id, old)).toThrow('still working');
+  factory.sendAbout(id, 'sounds', 'hit', 'Make it heavier');
+  expect(() => factory.approveMade(id, 'sounds', old)).toThrow('still working');
   await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(3));
   const asked = jobs.at(-1)!;
   expect(asked.prompt).toContain('you: Make it heavier');
   expect(asked.prompt).not.toContain('- step (The step, already made)');
   expect(soundOf('step').status).toBe('approved');
-  expect(() => factory.approveSounds(id, old)).toThrow('just changed');
+  expect(() => factory.approveMade(id, 'sounds', old)).toThrow('just changed');
 
   // Whatever changes without being asked for comes back to you.
   content['step.wav'] = 'different';
-  factory.sendAboutSound(id, 'hit', 'Shorter');
+  factory.sendAbout(id, 'sounds', 'hit', 'Shorter');
   await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(5));
   expect(soundOf('step').status).toBe('ready');
 });
@@ -773,17 +773,17 @@ test('a change to one sound leaves the others approved', async () => {
 test('a question about an approved sound changes nothing', async () => {
   const { id, content } = await reachSoundRoom();
   await allMade();
-  factory.approveSounds(id, heard('hit', 'step', 'theme'));
+  factory.approveMade(id, 'sounds', heard('hit', 'step', 'theme'));
   await reach('demo');
   const tests = timesAsked('test');
-  factory.sendAboutSound(id, 'hit', 'What is it made of?');
+  factory.sendAbout(id, 'sounds', 'hit', 'What is it made of?');
   await reach('demo');
   expect(timesAsked('test')).toBe(tests);
 
   content['hit-1.wav'] = 'new';
-  factory.sendAboutSound(id, 'hit', 'Softer');
+  factory.sendAbout(id, 'sounds', 'hit', 'Softer');
   await vi.waitFor(() => expect(isReadyForYou(soundOf('hit'))).toBe(true));
-  factory.approveSounds(id, heard('hit'));
+  factory.approveMade(id, 'sounds', heard('hit'));
   await reach('demo');
   expect(timesAsked('test')).toBe(tests + 1);
 });
@@ -792,7 +792,7 @@ test('the Sound Designer answers you while the artist is still busy', async () =
   const { id } = await reachSoundRoom(['fox']);
   await allMade();
   expect(project().build!.art![0]!.making).toBe(true);
-  factory.sendAboutSound(id, 'hit', 'Louder');
+  factory.sendAbout(id, 'sounds', 'hit', 'Louder');
   await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(3));
   expect(project().build!.art![0]!.making).toBe(true);
   factory.leaveSoundsToTeam(id);
@@ -809,9 +809,96 @@ test('a sound that was never made stops the work with a reason', async () => {
     return fakeWorker(job);
   };
   special.set(BRIEFS.game.sounds.answer, [{ answers: [] }]);
-  factory.sendAboutSound(id, 'hit', 'Again');
+  factory.sendAbout(id, 'sounds', 'hit', 'Again');
   await vi.waitFor(() => expect(project().problem?.message).toContain('didn’t get “The hit” done'));
   expect(soundOf('hit').making).toBe(false);
+});
+
+/** A game with two screens to approve. `shown` is what the browser sees of each, or null if one doesn't open. */
+async function reachScreens(shown: Record<string, string | null> = { start: 'a', hud: 'b' }) {
+  const { game } = BRIEFS;
+  planGame('Fox Run', { play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' });
+  const screens = ['start', 'hud'].map((name) => ({ name, title: `The ${name}`, details: 'Clear' }));
+  const tasks = [
+    { title: 'first run', details: 'D', owner: 'gamedev' },
+    { title: 'bigger letters', details: 'D', owner: 'design' },
+  ];
+  special.set(game.splitWork.answer, [{ image: GODOT_IMAGE, tasks, screens, say: 'Go' }]);
+  special.set(game.test.answer, [{ issues: [], say: 'Fun' }]);
+  special.set(game.review.answer, [{ issues: [], say: 'Clean' }]);
+  special.set(
+    game.screens.answer,
+    Array.from({ length: 5 }, () => ({ answers: [{ name: 'start', say: 'A logo' }, { name: 'hud', say: 'Two bars' }] })),
+  );
+  outside.openBrowser = vi.fn(async () => ({
+    visit: async ({ path }: { path?: string }) => {
+      const screen = shown[path?.split('=')[1] ?? ''] ?? null;
+      return { text: '', read: screen === null ? 'false' : 'true', errors: [], pictures: [Buffer.from(screen ?? '')] };
+    },
+    close: async () => {},
+  }));
+  outside.runWorker = async (job) => {
+    if (job.role === 'design') {
+      mkdirSync(join(job.kit!.folder, 'ui'), { recursive: true });
+      for (const [name, text] of Object.entries(shown)) writeFileSync(join(job.kit!.folder, 'ui', `${name}.tscn`), String(text));
+    }
+    return fakeWorker(job);
+  };
+  const id = await factory.create('game', 'A fox who runs');
+  await reach('meeting');
+  await factory.approve(id, 1);
+  await reach('art');
+  return { id, shown };
+}
+
+const screenOf = (name: string) => project().build!.screens!.find((one) => one.name === name)!;
+const seen = (...names: string[]) => names.map((name) => ({ name, madeAt: screenOf(name).madeAt! }));
+const allShown = () => vi.waitFor(() => expect(project().build!.screens!.every(isReadyForYou)).toBe(true));
+
+test('you approve the screens, and the game gets exactly those', async () => {
+  const { id, shown } = await reachScreens();
+  await allShown();
+  expect(timesAsked('design')).toBe(1);
+  expect(screenOf('hud').chat).toEqual([{ who: 'design', text: 'Two bars' }]);
+  const { folder } = project();
+  expect(readFileSync(factory.screenPicture(id, 'start')!, 'utf8')).toBe('a');
+  expect(await factory.openScreen(id, 'hud')).toBe('http://127.0.0.1:1/?screen=hud');
+  expect(outside.workshop.open).toHaveBeenCalledWith(expect.objectContaining({ id: `${id}-screens`, folder: join(folder!, 'screens') }));
+
+  // Only the screen that looks different needs another look.
+  factory.approveMade(id, 'screens', seen('hud'));
+  shown.start = 'bigger';
+  factory.sendAbout(id, 'screens', 'start', 'Bigger logo');
+  await vi.waitFor(() => expect(screenOf('start').chat).toHaveLength(3));
+  expect(screenOf('hud').status).toBe('approved');
+  expect(readFileSync(join(folder!, 'ui', 'start.tscn'), 'utf8')).toBe('bigger');
+  factory.approveMade(id, 'screens', seen('start'));
+
+  // Later changes to the screens come back to the art room.
+  await vi.waitFor(() => expect(timesAsked('gamedev')).toBe(2));
+  shown.hud = 'larger letters';
+  await vi.waitFor(() => expect(screenOf('hud').status).toBe('ready'));
+  expect(stageOf(project())).toBe('art');
+  expect(screenOf('start').status).toBe('approved');
+  expect(jobs.findLast(({ role }) => role === 'gamedev')!.prompt).toContain('ui/start.tscn (The start, approved)');
+  factory.approveMade(id, 'screens', seen('hud'));
+  await reach('demo');
+});
+
+test('a screen that does not open stops the work with a reason', async () => {
+  await reachScreens({ start: 'a', hud: null });
+  await vi.waitFor(() => expect(project().problem).toMatchObject({ who: 'design' }));
+  expect(project().problem!.message).toContain('the screen “The hud” to open');
+  expect(screenOf('hud').making).toBe(false);
+});
+
+test('a change that breaks another screen is noticed', async () => {
+  const { id, shown } = await reachScreens();
+  await allShown();
+  shown.hud = null;
+  factory.sendAbout(id, 'screens', 'start', 'Other letters');
+  await vi.waitFor(() => expect(project().problem).not.toBeNull());
+  expect(project().problem!.message).toContain('“The hud”');
 });
 
 test('settings apply at once and are remembered', async () => {

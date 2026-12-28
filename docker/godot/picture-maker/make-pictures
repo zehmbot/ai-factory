@@ -1,0 +1,15 @@
+#!/bin/sh
+# Prints a report. The factory has checked the name.
+#   make-pictures <name>    runs ui/<name>.py, which draws its pictures beside it
+set -e
+cd /app/ui
+/opt/blender/5.3/python/bin/python3.13 -B - "$1" 2>/tmp/pictures.log <<'PYTHON' || { tail -n 15 /tmp/pictures.log; exit 1; }
+import json, sys
+sys.path.insert(0, "/opt/picture-maker")
+import picture
+name = sys.argv[1]
+with open(f"{name}.py", encoding="utf-8") as file:
+    code = compile(file.read(), f"{name}.py", "exec")
+exec(code, {"__name__": "pictures"})
+print(json.dumps(picture.finish(name)))
+PYTHON

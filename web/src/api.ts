@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Kind } from '../../server/crews.ts';
-import type { Model, Project, RepoChoice, Settings, Snapshot, SoundPiece } from '../../server/project.ts';
+import type { Model, Project, RepoChoice, ScreenPiece, Settings, Snapshot, SoundPiece } from '../../server/project.ts';
 
 /** The live state of the factory. `snapshot` is null until the first update arrives. */
 export function useFactory() {
@@ -61,10 +61,14 @@ export const approveArt = (id: string, { name, pictureAt }: Model) =>
 export const leaveArtToTeam = (id: string) => ask('POST', `/projects/${id}/leave-art-to-team`);
 export const soundLink = (id: string, { name, madeAt }: SoundPiece, version: number) =>
   `/api/projects/${id}/sounds/${name}/${version}?at=${madeAt}`;
-export const sendAboutSound = (id: string, name: string, text: string, files: string[]) =>
-  ask('POST', `/projects/${id}/sounds/${name}/messages`, { text, files });
-export const approveSounds = (id: string, pieces: SoundPiece[]) =>
-  ask('POST', `/projects/${id}/approve-sounds`, { sounds: pieces.map(({ name, madeAt }) => ({ name, madeAt })) });
+export const screenLink = (id: string, { name, madeAt }: ScreenPiece) =>
+  `/api/projects/${id}/screens/${name}/picture?at=${madeAt}`;
+export const liveScreenLink = (id: string, { name }: ScreenPiece) => `/api/projects/${id}/screens/${name}/live`;
+type Made = 'sounds' | 'screens';
+export const sendAbout = (id: string, what: Made, name: string, text: string, files: string[]) =>
+  ask('POST', `/projects/${id}/${what}/${name}/messages`, { text, files });
+export const approveMade = (id: string, what: Made, pieces: ScreenPiece[]) =>
+  ask('POST', `/projects/${id}/approve-${what}`, { pieces: pieces.map(({ name, madeAt }) => ({ name, madeAt })) });
 export const leaveSoundsToTeam = (id: string) => ask('POST', `/projects/${id}/leave-sounds-to-team`);
 export const pictureLink = (id: string, at: number) => `/api/projects/${id}/picture?at=${at}`;
 export const saveSettings = (settings: Settings) => ask('PUT', '/settings', settings);

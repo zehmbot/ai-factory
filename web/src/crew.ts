@@ -22,7 +22,7 @@ export const SEAT_NAMES: Record<Seat, string> = {
   research: 'Research',
   pm: 'Product',
   cto: 'CTO',
-  design: 'Design',
+  design: 'UI',
   front: 'Frontend',
   back: 'Backend',
   gamedesign: 'Design',
@@ -76,8 +76,8 @@ export type Room = 'art' | 'sound' | 'meeting';
 export function roomsThatNeedYou(p: Project): Room[] {
   if (p.problem) return [];
   if (stageOf(p) !== 'art') return isMeeting(p) && !hasUnread(p) ? ['meeting'] : [];
-  const { art = [], sounds = [] } = p.build!;
-  return [...(art.some(isReadyForYou) ? ['art' as const] : []), ...(sounds.some(isReadyForYou) ? ['sound' as const] : [])];
+  const { art = [], screens = [], sounds = [] } = p.build!;
+  return [...([...art, ...screens].some(isReadyForYou) ? ['art' as const] : []), ...(sounds.some(isReadyForYou) ? ['sound' as const] : [])];
 }
 
 export const needsYou = (p: Project) => roomsThatNeedYou(p).length > 0;
@@ -112,12 +112,19 @@ export function headline(p: Project) {
       return 'The CTO is splitting up the work.';
     case 'art': {
       const [first] = roomsThatNeedYou(p);
-      if (first === 'art') return 'The Technical Artist wants to show you the models.';
+      if (first === 'art') {
+        return p.build!.art?.some(isReadyForYou)
+          ? 'The Technical Artist wants to show you the models.'
+          : 'The UI Designer wants to show you the screens.';
+      }
       if (first === 'sound') return 'The Sound Designer wants you to listen to the sounds.';
-      const { art = [], sounds = [] } = p.build!;
-      if (allApproved(sounds)) return 'The Technical Artist is making the models.';
-      if (allApproved(art)) return 'The Sound Designer is making the sounds.';
-      return 'The Technical Artist and the Sound Designer are making the models and sounds.';
+      const { art = [], screens = [], sounds = [] } = p.build!;
+      const left = [
+        ...(allApproved(art) ? [] : ['models']),
+        ...(allApproved(screens) ? [] : ['screens']),
+        ...(allApproved(sounds) ? [] : ['sounds']),
+      ];
+      return `The team is making the ${new Intl.ListFormat('en', { type: 'conjunction' }).format(left)}.`;
     }
     case 'build': {
       const { tasks } = p.build!;

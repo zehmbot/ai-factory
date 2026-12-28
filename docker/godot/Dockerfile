@@ -20,6 +20,19 @@ RUN curl -fsSLo blender.tar.xz https://download.blender.org/release/Blender5.3/b
 # Graphics card code and translations are never used here.
 RUN rm -rf blender/5.3/scripts/addons_core/cycles/lib blender/5.3/datafiles/locale
 
+# Free fonts for the screens of games. Only plain Latin letters, normal and bold, with their licences.
+FROM node:24-slim AS fonts
+WORKDIR /download
+RUN npm install --no-audit --no-fund --ignore-scripts \
+  @fontsource/fredoka@6 @fontsource/pixelify-sans@6 @fontsource/press-start-2p@6 @fontsource/silkscreen@6 @fontsource/vt323@6 \
+  @fontsource/jersey-10@6 @fontsource/cinzel@6 @fontsource/cinzel-decorative@6 @fontsource/medievalsharp@6 @fontsource/uncial-antiqua@6 \
+  @fontsource/metamorphous@6 @fontsource/almendra@6 @fontsource/bangers@6 @fontsource/luckiest-guy@6 @fontsource/lilita-one@6 \
+  @fontsource/chango@6 @fontsource/creepster@6 @fontsource/nosifer@6 @fontsource/orbitron@6 @fontsource/rajdhani@6 \
+  @fontsource/audiowide@6 @fontsource/russo-one@6 @fontsource/nunito@6 @fontsource/baloo-2@6 @fontsource/alegreya@6 \
+  @fontsource/amatic-sc@6 @fontsource/special-elite@6
+RUN for font in node_modules/@fontsource/*; do name=$(basename "$font"); mkdir -p "/fonts/$name"; \
+  cp "$font/LICENSE" "/fonts/$name/"; cp "$font"/files/"$name"-latin-[47]00-normal.woff2 "/fonts/$name/"; done
+
 FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 libegl1 libgl1 libice6 libsm6 \
   libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 vorbis-tools mpg123 && rm -rf /var/lib/apt/lists/*
@@ -35,6 +48,10 @@ COPY godot-game.mjs /usr/local/bin/godot-game
 COPY starter /opt/godot-starter
 COPY model-maker /opt/model-maker
 COPY sound-maker /opt/sound-maker
-RUN chmod +x /usr/local/bin/godot-game /opt/model-maker/make-model /opt/sound-maker/make-sounds \
+COPY picture-maker /opt/picture-maker
+COPY --from=fonts /fonts /opt/fonts
+COPY screens /opt/godot-screens
+RUN chmod +x /usr/local/bin/godot-game /opt/model-maker/make-model /opt/sound-maker/make-sounds /opt/picture-maker/make-pictures \
+ && ln -s /opt/picture-maker/make-pictures /usr/local/bin/make-pictures \
  && ln -s /opt/sound-maker/make-sounds /usr/local/bin/make-sounds \
  && ln -s /opt/blender/blender /usr/local/bin/blender && ln -s /opt/model-maker/make-model /usr/local/bin/make-model

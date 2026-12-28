@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The few things a worker does with a Godot game, without the editor.
 //   godot-game new       start a project in this folder
+//   godot-game screens   start a project in this folder that shows the screens in ui/ one by one
 //   godot-game check     report script and scene errors
 //   godot-game serve     build the browser version and serve it on $PORT
 //   godot-game windows [file.exe]   build the Windows game
@@ -42,6 +43,10 @@ function serve() {
 
 const jobs = {
   new: () => cpSync('/opt/godot-starter', '.', { recursive: true, force: false }),
+  screens: () => {
+    cpSync('/opt/godot-starter', '.', { recursive: true, force: false });
+    cpSync('/opt/godot-screens', '.', { recursive: true });
+  },
   check: () => godot('--import'),
   serve,
   windows: () => build('windows', process.argv[3] ?? 'game.exe'),

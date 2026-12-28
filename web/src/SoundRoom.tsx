@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { hasUnread, isReadyForYou, type Project, type SoundPiece } from '../../server/project.ts';
-import { approveSounds, leaveSoundsToTeam, sendAboutSound, soundLink } from './api';
+import { approveMade, leaveSoundsToTeam, sendAbout, soundLink } from './api';
 import { Chat } from './Chat';
 import { ErrorText } from './ErrorText';
 import { Progress } from './PieceProgress';
@@ -90,7 +90,7 @@ export function SoundRoom({ project }: { project: Project }) {
                       onStop={stop}
                       onVolume={setVolume}
                       busy={busy}
-                      onApprove={() => run(() => approveSounds(project.id, [one]))}
+                      onApprove={() => run(() => approveMade(project.id, 'sounds', [one]))}
                     />
                   ))}
                 </ul>
@@ -100,7 +100,7 @@ export function SoundRoom({ project }: { project: Project }) {
         </CardContent>
         {ready.length > 1 && (
           <CardContent className="border-t pt-4">
-            <Button disabled={busy} onClick={() => run(() => approveSounds(project.id, ready))}>
+            <Button disabled={busy} onClick={() => run(() => approveMade(project.id, 'sounds', ready))}>
               <CheckCheck />
               Approve all {ready.length} that are ready
             </Button>
@@ -124,7 +124,7 @@ export function SoundRoom({ project }: { project: Project }) {
           empty="Tell the Sound Designer how it should sound. Simple words are fine: heavier, shorter, less metallic. You can also add a sound file of your own."
           to="the Sound Designer"
           placeholder={piece.status === 'waiting' ? 'Describe how it should sound' : 'Ask for a change'}
-          onSend={(text, files) => sendAboutSound(project.id, piece.name, text, files)}
+          onSend={(text, files) => sendAbout(project.id, 'sounds', piece.name, text, files)}
         />
       </Card>
     </ProjectPage>

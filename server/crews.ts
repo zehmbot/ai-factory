@@ -1,12 +1,11 @@
 /** Who works on each kind of project. Shared by the server and the interface. */
 
 export type Kind = 'web' | 'game';
-export type DeveloperId = 'front' | 'back' | 'gamedev' | 'art' | 'sound' | 'level';
+export type DeveloperId = 'front' | 'back' | 'gamedev' | 'art' | 'sound' | 'design' | 'level';
 export type RoleId =
   | 'research'
   | 'pm'
   | 'cto'
-  | 'design'
   | 'gamedesign'
   | DeveloperId
   | 'test'
@@ -38,9 +37,9 @@ export const CREWS: Record<Kind, Crew> = {
     host: 'pm',
   },
   game: {
-    roles: ['research', 'pm', 'cto', 'gamedesign', 'level', 'art', 'sound', 'gamedev', 'test', 'review'],
+    roles: ['research', 'pm', 'cto', 'gamedesign', 'level', 'art', 'sound', 'gamedev', 'design', 'test', 'review'],
     designer: 'gamedesign',
-    developers: ['gamedev', 'art', 'sound', 'level'],
+    developers: ['gamedev', 'art', 'sound', 'design', 'level'],
     advisers: ['gamedev', 'art'],
     lead: 'gamedev',
     host: 'gamedesign',
