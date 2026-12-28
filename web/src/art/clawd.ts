@@ -1,5 +1,5 @@
 import type { Seat } from '../../../server/crews.ts';
-import { BLUE, DARK_WOOD, GREY, INK, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD, type Rect } from './pixels';
+import { BLUE, DARK_WOOD, GREEN, GREY, INK, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD, type Rect } from './pixels';
 
 type Outfit = (r: Rect, x: number, y: number, t: number, look: number) => void;
 
@@ -88,6 +88,17 @@ const OUTFITS: Record<Seat, Outfit> = {
     r(x + 7, y - 5, 2, 1, PURPLE);
     r(x + 3, y + 5, 1, 1, BLUE);
     r(x + 10, y + 6, 2, 1, SUN);
+  },
+  sound(r, x, y, t) {
+    r(x + 3, y - 2, 10, 1, INK);
+    r(x + 1, y - 1, 2, 3, INK);
+    r(x + 13, y - 1, 2, 3, INK);
+    r(x, y + 2, 2, 4, GREEN);
+    r(x + 14, y + 2, 2, 4, GREEN);
+    // A note floats up from the headphones.
+    const up = Math.floor(t / 4) % 4;
+    r(x + 17, y - 1 - up, 2, 2, SUN);
+    r(x + 18, y - 5 - up, 1, 4, SUN);
   },
   gamedev(r, x, y) {
     r(x + 2, y, 12, 1, RED);

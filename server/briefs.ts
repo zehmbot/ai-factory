@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { CREWS, type DeveloperId, type Kind } from './crews.ts';
 import { describeFiles, GIVEN } from './given-files.ts';
 import { CHOOSING_GODOT, GODOT_IMAGE, GODOT_RULES } from './godot.ts';
-import type { ArtPiece, JobName, Project } from './project.ts';
+import type { ArtPiece, JobName, Project, SoundPiece } from './project.ts';
+import { scriptOf } from './sounds.ts';
 
 const HOUSE_RULES = `House rules:
 - You work in a small software factory. The person you work for is not a specialist.
@@ -67,8 +68,9 @@ const KINDS: Record<
     thing: 'browser game',
     rules: `\n\n${GAME_RULES}`,
     owners: {
-      gamedev: 'rules, movement, controls, screens and sound',
+      gamedev: 'rules, movement, controls and screens',
       art: 'how it looks and moves: characters, 3D models, backgrounds, effects',
+      sound: 'sound effects and music, and playing them at the right moment',
       level: 'levels, difficulty and pacing',
     },
     test: 'Play it for real with the try_app tool: start, do well, lose, restart, pause and mute, with the keyboard and on a phone-sized screen. Play at least one long run that reaches the hardest part. Check that it is fair, that the goal is clear, and that it gets harder at a good pace. Set "cover" once, on the call that shows the game at its best.',
@@ -188,7 +190,20 @@ function briefsFor(kind: Kind) {
     .describe(
       'Only for games made with Godot in 3D, otherwise empty. The one to six models people will see most, for the person to approve before anything is built. The player\'s character comes first, because it sets the style for the rest',
     );
-  const forGames: { models?: typeof models } = isGame ? { models } : {};
+  const sounds = z
+    .array(
+      z.object({
+        name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/).describe('Its file name, such as sword-hit'),
+        title: z.string().describe('What the person reads, in one to four words'),
+        details: z.string().describe('The moment it plays, what makes it, and how it should feel'),
+        kind: z.enum(['effect', 'music']),
+      }),
+    )
+    .max(18)
+    .describe(
+      'Only for games made with Godot, otherwise empty. Every sound the game needs, for the person to approve before anything is built: six to fourteen effects, and one or two pieces of music',
+    );
+  const forGames: { models?: typeof models; sounds?: typeof sounds } = isGame ? { models, sounds } : {};
 
   return {
     research: brief(
@@ -271,6 +286,28 @@ else is built yet, so make only this model. No scenes, scripts or tests, and don
       }),
       { minutes: 45, turns: 110 },
     ),
+    sounds: brief(
+      'sound',
+      `You are in the sound room, working on the sounds of this game with the person who asked for it. Nothing else
+is built yet, so make only the sounds you are asked for now. No scenes, other scripts or tests, and don't run the game.
+- If the person wrote to you about a sound, do what they asked and keep what they already liked. If they only
+  asked a question, answer it and change nothing.
+- Never change a sound you were not asked about. Leave its part of the script exactly as it is.
+- If there are models, look at their pictures in models/pictures/, and at the moves in models/<name>.py. A sound
+  must fit the size, the material and the timing of what makes it.
+- All sounds of the game belong together: the same world, the same roughness, one loudest sound.`,
+      z.object({
+        answers: z
+          .array(
+            z.object({
+              name: z.string().describe('The name of the sound'),
+              say: z.string().describe('What you tell the person about this sound, one or two plain sentences: how it is built, or what you changed'),
+            }),
+          )
+          .describe('One answer for every sound you were asked for'),
+      }),
+      { minutes: 40, turns: 90 },
+    ),
     buildTask: brief(
       'build',
       `Build your task, then check that it works by ${isGame ? 'playing' : 'using'} it.\n\n${workshop}`,
@@ -325,6 +362,29 @@ ${art
 The person approved these models themselves. Use them as they are, and change an approved one only if your task
 says so. It then goes back to the person for approval.`;
 
+/** What was decided in the sound room, and what the files are called. */
+const describeSounds = (sounds: SoundPiece[]) => `Sounds from the sound room:
+${sounds
+  .map(({ name, title, details, kind, status, files, chat }) => {
+    const wishes = chat.filter(({ who }) => who === 'you');
+    const said = wishes.length > 0 ? `\n  The person said about it:\n${describeMessages(wishes).replaceAll(/^/gm, '  ')}` : '';
+    const where = files.length > 0 ? files.map((file) => `sounds/${file}`).join(', ') : 'not made yet';
+    return `- ${name} (${title}, ${kind}, ${status}): ${details} Files: ${where}${said}`;
+  })
+  .join('\n')}
+The person approved these sounds themselves. Play them as they are, at the moments described. Numbered files are
+versions of one effect, to choose from at random. The other files of a piece of music are layers that play together.`;
+
+/** The rest of a sound room job: which sounds are due, and what was said about each. */
+export const soundsTask = (due: SoundPiece[]) =>
+  `Work on these, all in sounds/${scriptOf(due[0]!)}.py, each with exactly its name:
+${due
+  .map(({ name, title, details, status, chat }) => {
+    const talk = chat.length > 0 ? `\n  Your conversation about it:\n${describeMessages(chat).replaceAll(/^/gm, '  ')}` : '';
+    return `- ${name} (${title}, ${status === 'waiting' ? 'new' : 'already made'}): ${details}${talk}`;
+  })
+  .join('\n')}`;
+
 /** The rest of an art room job: which model it is about, and what was said about it. */
 export const pieceTask = ({ name, title, details, chat }: ArtPiece) =>
   `Make ${title} as models/${name}.json and models/${name}.glb.
@@ -347,6 +407,7 @@ export function writePrompt(p: Project, task: string) {
   if (p.files.length > 0) parts.push(describeFiles(p.files));
   if (p.sample?.pictureAt) parts.push(p.approved ? APPROVED_SAMPLE : SAMPLE_IN_MEETING);
   if (work?.art?.length) parts.push(describeArt(work.art));
+  if (work?.sounds?.length) parts.push(describeSounds(work.sounds));
   if (chat.length > 0) parts.push(`Conversation so far:\n${describeMessages(chat)}`);
   return [...parts, `Your task: ${task}`, HOUSE_RULES].join('\n\n');
 }

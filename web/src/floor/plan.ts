@@ -3,7 +3,7 @@
 import { CREWS, type Kind, type RoleId } from '../../../server/crews.ts';
 import { CORNER } from './desks';
 
-const COLUMNS = 4;
+const COLUMNS = 5;
 const ROWS = 3;
 /** Desks stand apart, so it is clear what belongs to whom. */
 const SPACE = { x: CORNER + 12, z: CORNER + 17 };

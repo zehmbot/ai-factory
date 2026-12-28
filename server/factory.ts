@@ -1,11 +1,12 @@
 /** Moves each project from idea to approved spec to working app, and survives restarts. */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { BRIEFS, pieceTask, writePrompt, type Brief } from './briefs.ts';
+import { BRIEFS, pieceTask, soundsTask, writePrompt, type Brief } from './briefs.ts';
 import { openAppBrowser } from './browser.ts';
 import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
@@ -19,7 +20,9 @@ import { LiveApp } from './live-app.ts';
 import { Paces } from './paces.ts';
 import {
   hasUnread,
+  isReadyForYou,
   nextPiece,
+  nextSounds,
   stageOf,
   type ArtPiece,
   type Build,
@@ -32,13 +35,14 @@ import {
   type RepoChoice,
   type Settings,
   type Snapshot,
+  type SoundPiece,
   type Stop,
   type Task,
   type Worker,
 } from './project.ts';
 import { newProject, setWorker, specFile, stopWorker, upgrade } from './records.ts';
 import { SAMPLE_PICTURE, Samples } from './samples.ts';
-import { makeSounds, SOUND_GUIDE } from './sounds.ts';
+import { makeSounds, scriptOf, SOUND_GUIDE, soundPath, type SoundFile } from './sounds.ts';
 import { prepareWorkspace, readSettings, saveSettings } from './settings.ts';
 import { OutOfEnergy, Trouble } from './trouble.ts';
 import { runWorker, type RunWorker } from './worker.ts';
@@ -67,6 +71,7 @@ const realOutside = (data: string): Outside => ({
 });
 
 type PlannedPiece = Pick<ArtPiece, 'name' | 'title' | 'details'>;
+type PlannedSound = PlannedPiece & Pick<SoundPiece, 'kind'>;
 type Step = (p: Project, signal: AbortSignal) => Promise<void>;
 type Run = { controller: AbortController; done: Promise<void> };
 
@@ -208,9 +213,7 @@ export class Factory {
   approveArt(id: string, name: string, pictureAt: number) {
     const p = this.#find(id);
     const piece = this.#findPiece(p, name);
-    if (piece.status !== 'ready' || piece.making || hasUnread(piece)) {
-      throw new NotNow('The artist is still working on it.');
-    }
+    if (!isReadyForYou(piece)) throw new NotNow('The artist is still working on it.');
     if (p.build!.models?.find((model) => model.name === name)?.pictureAt !== pictureAt) {
       throw new NotNow('This model just changed. Have another look before you approve it.');
     }
@@ -221,9 +224,10 @@ export class Factory {
   /** The artist finishes every model without waiting for the user again. */
   leaveArtToTeam(id: string) {
     const p = this.#find(id);
-    if (stageOf(p) !== 'art') throw new NotNow('There are no models to finish now.');
-    p.build!.artAlone = true;
-    this.#approvePieces(p, p.build!.art!.filter((piece) => piece.status === 'ready' && !piece.making && !hasUnread(piece)));
+    const { build } = p;
+    if (!build?.art?.some(({ status }) => status !== 'approved')) throw new NotNow('There are no models to finish now.');
+    build.artAlone = true;
+    this.#approvePieces(p, build.art.filter(isReadyForYou));
     if (!p.problem) this.#wake(p);
   }
 
@@ -234,17 +238,76 @@ export class Factory {
   }
 
   #approvePieces(p: Project, pieces: ArtPiece[]) {
-    const build = p.build!;
     for (const piece of pieces) {
       piece.status = 'approved';
       piece.approvedAt = this.#pictureTime(p, piece.name);
     }
-    // A model that changes in a finished game means the game must be tested and built again.
-    if (pieces.length > 0 && build.tested) {
-      Object.assign(build, { tested: false, reviewed: false, issues: [], round: 1 });
-      p.shipped = false;
-      if (p.repo) p.repo.pushed = false;
+    if (pieces.length > 0) this.#testAgain(p);
+    this.#save(p);
+  }
+
+  /** A model or sound that changes in a finished game means the game must be tested and built again. */
+  #testAgain(p: Project) {
+    if (!p.build!.tested) return;
+    Object.assign(p.build!, { tested: false, reviewed: false, issues: [], round: 1 });
+    p.shipped = false;
+    if (p.repo) p.repo.pushed = false;
+  }
+
+  // In the sound room
+
+  /** Tells the Sound Designer something about one sound. An approved one is open again after that. */
+  sendAboutSound(id: string, name: string, text: string, files: string[] = []) {
+    const p = this.#find(id);
+    const piece = this.#findSound(p, name);
+    piece.chat.push(messageOf(p, text, files));
+    if (piece.status === 'approved') piece.status = 'ready';
+    delete p.build!.soundsAlone;
+    this.#save(p);
+    if (!p.problem) this.#wake(p);
+  }
+
+  /** `madeAt` says which version the user has heard. Either all of them are approved, or none. */
+  approveSounds(id: string, heard: { name: string; madeAt: number }[]) {
+    const p = this.#find(id);
+    const pieces = heard.map(({ name, madeAt }) => {
+      const piece = this.#findSound(p, name);
+      if (!isReadyForYou(piece)) throw new NotNow('The Sound Designer is still working on it.');
+      if (piece.madeAt !== madeAt) throw new NotNow(`“${piece.title}” just changed. Listen again before you approve it.`);
+      return piece;
+    });
+    this.#acceptSounds(p, pieces);
+    if (!p.problem) this.#wake(p);
+  }
+
+  leaveSoundsToTeam(id: string) {
+    const p = this.#find(id);
+    const { build } = p;
+    if (!build?.sounds?.some(({ status }) => status !== 'approved')) throw new NotNow('There are no sounds to finish now.');
+    build.soundsAlone = true;
+    this.#acceptSounds(p, build.sounds.filter(isReadyForYou));
+    if (!p.problem) this.#wake(p);
+  }
+
+  soundFile(id: string, name: string, version: number) {
+    const { folder, build } = this.#find(id);
+    const file = build?.sounds?.find((piece) => piece.name === name)?.files[version];
+    if (!file || !isInside(folder!, soundPath(file))) return null;
+    return join(folder!, soundPath(file));
+  }
+
+  #findSound({ build }: Project, name: string) {
+    const piece = build?.sounds?.find((one) => one.name === name);
+    if (!piece) throw new NotNow('That sound isn’t in the sound room.');
+    return piece;
+  }
+
+  #acceptSounds(p: Project, pieces: SoundPiece[]) {
+    for (const piece of pieces) {
+      piece.status = 'approved';
+      piece.approvedAt = piece.madeAt!;
     }
+    if (pieces.length > 0) this.#testAgain(p);
     this.#save(p);
   }
 
@@ -398,10 +461,8 @@ export class Factory {
         return hasUnread(p) ? [this.#reply] : [];
       case 'split':
         return [this.#splitWork];
-      case 'art': {
-        const piece = nextPiece(p.build!);
-        return piece ? [this.#makePiece(piece)] : [];
-      }
+      case 'art':
+        return nextPiece(p.build!) || nextSounds(p.build!).length > 0 ? [this.#makeArtAndSounds] : [];
       case 'build':
         return [this.#buildNext];
       case 'check':
@@ -487,10 +548,120 @@ export class Factory {
       reviewed: false,
       issues: [],
       pictureAt: null,
-      ...(image === GODOT_IMAGE && { art: artPieces((answer.models as PlannedPiece[] | undefined) ?? []) }),
+      ...(image === GODOT_IMAGE && {
+        art: artPieces((answer.models as PlannedPiece[] | undefined) ?? []),
+        sounds: soundPieces((answer.sounds as PlannedSound[] | undefined) ?? []),
+      }),
     };
     this.#finish(p, 'cto', answer.say, 'Handed out the work');
   };
+
+  /** The artist and the Sound Designer work side by side, and neither waits for the other to hear from the user. */
+  readonly #makeArtAndSounds: Step = async (p, signal) => {
+    const nextJobs = [
+      () => {
+        const piece = nextPiece(p.build!);
+        return piece && this.#makePiece(piece);
+      },
+      () => {
+        const due = nextSounds(p.build!);
+        return due.length > 0 ? this.#makeSoundsNow(due) : null;
+      },
+    ];
+    let busy = 0;
+    let failed = false;
+    /* oxlint-disable no-await-in-loop -- each of them does one job after the other */
+    const workOn = async (nextJob: () => Step | null) => {
+      while (!failed) {
+        const job = nextJob();
+        if (job) {
+          busy++;
+          try {
+            await job(p, signal);
+          } catch (error) {
+            failed = true;
+            throw error;
+          } finally {
+            busy--;
+            this.#announce();
+          }
+        } else if (busy === 0 && nextJobs.every((next) => !next())) return;
+        else await this.nextChange();
+      }
+    };
+    /* oxlint-enable no-await-in-loop */
+    const results = await Promise.allSettled(nextJobs.map(workOn));
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  };
+
+  /** The Sound Designer makes all sounds that are due, or answers the user about them. */
+  readonly #makeSoundsNow =
+    (due: SoundPiece[]): Step =>
+    async (p, signal) => {
+      const read = due.map(({ chat }) => chat.length);
+      const isNew = due.every(({ status }) => status === 'waiting');
+      const script = scriptOf(due[0]!);
+      for (const piece of due) piece.making = true;
+      try {
+        const run: NonNullable<Kit['run']> = (command) => this.#outside.workshop.run(placeOf(p), command, signal);
+        const kit = this.#soundKit(p, { ...this.#readingKit(p), canEdit: true, run });
+        const { sounds } = kit;
+        kit.sounds = async (wanted) =>
+          wanted === script ? sounds!(script) : { text: `Work only on "${script}" now.`, picture: null, files: [] };
+        const { task, ...rest } = BRIEFS.game.sounds;
+        const brief = { ...rest, task: [task, soundsTask(due), SOUND_GUIDE].join('\n\n'), isHard: true };
+        const doing = isNew ? `Making the ${script === 'music' ? 'music' : 'sound effects'}` : 'Answering you about the sounds';
+        const { answers } = await this.#work(p, 'sound', doing, brief, signal, kit);
+        const missing = due.find(({ files }) => files.length === 0);
+        if (missing) throw new Trouble(`I didn’t get “${missing.title}” done. Try again.`);
+        await this.#outside.history.save(p.folder!, `feat: ${isNew ? 'add' : 'change'} the ${script}`);
+        const changed: SoundPiece[] = [];
+        for (const [i, piece] of due.entries()) {
+          piece.answered = read[i]!;
+          piece.making = false;
+          // An answer without a change leaves an approved sound approved.
+          piece.status = piece.approvedAt === piece.madeAt ? 'approved' : 'ready';
+          if (piece.status === 'ready') changed.push(piece);
+          const say = answers.find(({ name }) => name === piece.name)?.say;
+          if (say) piece.chat.push({ who: 'sound', text: say });
+        }
+        if (p.build!.soundsAlone) this.#acceptSounds(p, changed);
+        this.#finish(p, 'sound', null, `Finished the ${script === 'music' ? 'music' : 'sound effects'}`);
+      } finally {
+        for (const piece of due) piece.making = false;
+        this.#save(p);
+      }
+    };
+
+  #soundKit(p: Project, kit: Kit): Kit {
+    return {
+      ...kit,
+      sounds: async (name) => {
+        const made = await makeSounds(p.folder!, name, kit.run!);
+        await this.#keepSounds(p, made.files);
+        return made;
+      },
+    };
+  }
+
+  /** Notes which sounds really changed. One script makes many, and most of them stay as they were. */
+  async #keepSounds(p: Project, made: SoundFile[]) {
+    for (const piece of p.build!.sounds ?? []) {
+      const files = made.filter(({ of }) => of === piece.name).map(({ file }) => file);
+      if (files.length === 0) continue;
+      const print = createHash('sha256');
+      // oxlint-disable-next-line no-await-in-loop -- in the order of the files
+      for (const file of files) print.update(await readFile(join(p.folder!, soundPath(file))).catch(() => file));
+      const now = print.digest('hex');
+      piece.files = files;
+      if (now === piece.print) continue;
+      Object.assign(piece, { print: now, madeAt: Date.now() });
+      // Whatever the user approved needs their approval again once it sounds different.
+      if (piece.status === 'approved' && !p.build!.soundsAlone) piece.status = 'ready';
+    }
+    this.#save(p);
+  }
 
   /** The artist makes one model, or answers the user about it. */
   readonly #makePiece =
@@ -539,10 +710,10 @@ export class Factory {
     try {
       const isGodot = p.build!.image === GODOT_IMAGE;
       const makesModels = isGodot && task.owner === 'art';
-      const makesSounds = isGodot && task.owner === 'gamedev';
+      const makesSounds = isGodot && task.owner === 'sound';
       const usual: Kit = { ...this.#usingKit(p, app, signal), canEdit: true };
-      const kit = makesModels ? this.#artistKit(p, usual) : usual;
-      if (makesSounds) kit.sounds = (name) => makeSounds(p.folder!, name, kit.run!);
+      const withModels = makesModels ? this.#artistKit(p, usual) : usual;
+      const kit = makesSounds ? this.#soundKit(p, withModels) : withModels;
       const guides = [...(makesModels ? [MODEL_GUIDE] : []), ...(makesSounds ? [SOUND_GUIDE] : [])];
       const brief = forTask(p.kind, task, guides.join('\n\n'));
       const answer = await this.#work(p, task.owner, doing, brief, signal, kit);
@@ -745,11 +916,11 @@ export class Factory {
     return this.#desks.use(work, () => show('idle', 'Waiting for a colleague to finish'));
   }
 
-  #finish(p: Project, role: RoleId, say: string, done: string, chat = p.chat) {
+  #finish(p: Project, role: RoleId, say: string | null, done: string, chat = p.chat) {
     const { pace } = p.workers[role];
     if (pace) this.#paces.finish(p.kind, role, pace);
     setWorker(p, role, 'done', done);
-    chat.push({ who: role, text: say });
+    if (say) chat.push({ who: role, text: say });
     this.#save(p);
   }
 
@@ -813,6 +984,11 @@ const artPieces = (models: PlannedPiece[]): ArtPiece[] =>
   models
     .filter(({ name }, i) => models.findIndex((other) => other.name === name) === i)
     .map((model) => ({ ...model, status: 'waiting', making: false, chat: [], answered: 0 }));
+
+const soundPieces = (sounds: PlannedSound[]): SoundPiece[] =>
+  sounds
+    .filter(({ name }, i) => sounds.findIndex((other) => other.name === name) === i)
+    .map((sound) => ({ ...sound, status: 'waiting', making: false, files: [], print: '', madeAt: null, chat: [], answered: 0 }));
 
 const placeOf = ({ id, folder, build }: Project): Place => ({
   id,

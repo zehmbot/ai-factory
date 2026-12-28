@@ -85,6 +85,27 @@ export type ArtPiece = {
   answered: number;
 };
 
+/** A sound or a piece of music the user approves in the sound room. */
+export type SoundPiece = {
+  name: string;
+  title: string;
+  /** When it plays and how it should feel, from the CTO. */
+  details: string;
+  kind: 'effect' | 'music';
+  status: 'waiting' | 'ready' | 'approved';
+  /** The Sound Designer is on it right now. */
+  making: boolean;
+  /** In sounds/: the versions of an effect, or the layers of music that play together. */
+  files: string[];
+  /** Changes whenever the sound itself does. */
+  print: string;
+  madeAt: number | null;
+  /** The version the user approved last. */
+  approvedAt?: number;
+  chat: Message[];
+  answered: number;
+};
+
 export type Build = {
   /** The official Docker image the app runs in. */
   image: string;
@@ -103,6 +124,9 @@ export type Build = {
   art?: ArtPiece[];
   /** The user lets the artist finish the models without them. */
   artAlone?: boolean;
+  sounds?: SoundPiece[];
+  /** The user lets the Sound Designer finish without them. */
+  soundsAlone?: boolean;
   /** When the latest screenshot was taken. */
   pictureAt: number | null;
 };
@@ -118,6 +142,7 @@ export type JobName =
   | 'reply'
   | 'split'
   | 'model'
+  | 'sound'
   | 'build'
   | 'fix'
   | 'test'
@@ -242,7 +267,7 @@ export function stageOf(p: Project): Stage {
   if (!p.stackSettled) return 'stack';
   if (!p.approved) return 'meeting';
   if (!build) return 'split';
-  if (build.art?.some(({ status }) => status !== 'approved')) return 'art';
+  if ([...(build.art ?? []), ...(build.sounds ?? [])].some(({ status }) => status !== 'approved')) return 'art';
   if (build.tasks.some((task) => !task.done)) return 'build';
   if (!build.tested || !build.reviewed) return 'check';
   return p.shipped ? 'done' : 'demo';
@@ -261,6 +286,21 @@ export function nextPiece({ art = [], artAlone }: Build): ArtPiece | null {
   const styleIsClear = artAlone || art.every(({ status }) => status === 'waiting') || art.some(({ status }) => status === 'approved');
   return (styleIsClear && art.find(({ status }) => status === 'waiting')) || null;
 }
+
+/**
+ * What the Sound Designer does next: all effects that are due in one go, or the music. Whatever the user wrote
+ * about comes first.
+ */
+export function nextSounds({ sounds = [] }: Build): SoundPiece[] {
+  const due = sounds.filter((piece) => piece.status === 'waiting' || hasUnread(piece));
+  const first = due.find(hasUnread) ?? due.find(({ kind }) => kind === 'effect') ?? due[0];
+  return due.filter(({ kind }) => kind === first?.kind);
+}
+
+type Reviewed = Pick<ArtPiece, 'status' | 'making' | 'chat' | 'answered'>;
+
+/** Finished, and waiting for the user to approve it or ask for a change. */
+export const isReadyForYou = (piece: Reviewed) => piece.status === 'ready' && !piece.making && !hasUnread(piece);
 
 /** Who sits around the table when this project next has a meeting. */
 export function guestsOf({ kind, approved, sample }: Project): RoleId[] {

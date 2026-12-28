@@ -6,7 +6,9 @@ arrays of 44100 numbers a second. Times are in seconds and pitches in Hz, or arr
 """
 
 import math
+import os
 import subprocess
+import zlib
 
 import numpy as np
 from scipy.io import wavfile
@@ -15,7 +17,7 @@ from scipy.signal import butter, lfilter, sosfilt
 __all__ = [
     "np", "math", "RATE", "effect", "song", "time", "noise", "pick", "low", "high", "band", "sweep", "sine", "saw", "square",
     "triangle", "bump", "fade", "full", "mix", "grit", "voice", "metal", "crackle", "echo", "pitch", "pluck", "flute",
-    "strings", "bass", "kick", "taiko", "snare", "shaker", "wood",
+    "strings", "bass", "kick", "taiko", "snare", "shaker", "wood", "given",
 ]
 
 RATE = 44100
@@ -91,6 +93,19 @@ def square(hz, seconds=None):
 
 def triangle(hz, seconds=None):
     return 2 * np.abs(2 * (_phase(hz, seconds) % 1) - 1) - 1
+
+
+def given(file):
+    """A sound the person gave, from given/, to use as it is or as one of the layers. .wav, .ogg and .mp3 work."""
+    path = os.path.join("..", "given", os.path.basename(file))
+    if not path.endswith(".wav"):
+        tool = ["oggdec", "-Q", "-o"] if path.endswith(".ogg") else ["mpg123", "-q", "-w"]
+        subprocess.run([*tool, "/tmp/given.wav", path], check=True)
+        path = "/tmp/given.wav"
+    rate, x = wavfile.read(path)
+    x = x / np.iinfo(x.dtype).max if x.dtype.kind == "i" else x.astype(float)
+    x = x.mean(1) if x.ndim == 2 else x
+    return np.interp(np.arange(int(len(x) * RATE / rate)) * rate / RATE, np.arange(len(x)), x)
 
 
 # Shaping
@@ -355,6 +370,13 @@ def _write(name, x):
     wavfile.write(f"{name}.wav", RATE, ((x.T if x.ndim == 2 else x) * 32767).astype(np.int16))
 
 
+def _start_dice(name, version=0):
+    """Every sound has dice of its own, so changing one never changes another."""
+    global _dice
+    _dice = np.random.default_rng((zlib.crc32(name.encode()), version))
+    _plucked.clear()
+
+
 def _measure(name, x, is_song):
     """What can be known about a sound without hearing it."""
     whole = np.abs(x).max(0) if x.ndim == 2 else np.abs(x)
@@ -388,25 +410,25 @@ def _measure(name, x, is_song):
 
 def finish(name):
     """Writes everything the script described. Returns the reports and what is needed for the picture."""
-    global _dice
     if not _effects and not _songs:
         raise ValueError("Mark at least one function with @effect or @song.")
     reports, drawn = [], []
 
-    def keep(file, x, is_song=False):
+    def keep(title, file, x, is_song=False):
         _write(file, x)
-        reports.append(_measure(file, x, is_song))
+        ending = "ogg" if is_song else "wav"
+        reports.append({**_measure(file, x, is_song), "of": title, "file": f"{file}.{ending}"})
         drawn.append((file, x.mean(0) if x.ndim == 2 else x))
 
-    for i, (title, make, loud, versions, old) in enumerate(_effects):
+    for title, make, loud, versions, old in _effects:
         for version in range(versions):
-            _dice = np.random.default_rng((i + 1) * 1000 + version)
+            _start_dice(title, version)
             x = np.asarray(make(), float)
             if x.ndim != 1 or not len(x) or not np.isfinite(x).all():
                 raise ValueError(f'"{title}" must return one row of ordinary numbers.')
-            keep(f"{title}-{version + 1}" if versions > 1 else title, full(grit(x, old) if old else x, loud))
-    for i, (title, make, bpm, bars, beats, loud, levels, room, layers, old) in enumerate(_songs):
-        _dice = np.random.default_rng(7 + i)
+            keep(title, f"{title}-{version + 1}" if versions > 1 else title, full(grit(x, old) if old else x, loud))
+    for title, make, bpm, bars, beats, loud, levels, room, layers, old in _songs:
+        _start_dice(title)
         written = Song(bpm, bars, beats)
         make(written)
         for track in {t for tracks in (layers or {}).values() for t in tracks} - set(written.tracks):
@@ -416,7 +438,7 @@ def finish(name):
         height = loud / np.abs(_polish(together, old, push)).max()
         parts = {f"{title}-{layer}": _bounce(written, levels, room, tracks) for layer, tracks in layers.items()} if layers else {title: together}
         for file, x in parts.items():
-            keep(file, _polish(x, old, push) * height, True)
+            keep(title, file, _polish(x, old, push) * height, True)
             # Music is long, so it is packed. The .wav goes away again.
             subprocess.run(["oggenc", "-Q", "-q", "6", f"{file}.wav", "-o", f"{file}.ogg"], check=True)
             subprocess.run(["rm", f"{file}.wav"], check=True)

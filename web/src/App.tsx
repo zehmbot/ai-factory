@@ -13,6 +13,7 @@ import { Office } from './Office';
 import { Page } from './Page';
 import { SETTINGS, useRoute } from './route';
 import { SettingsPage } from './SettingsPage';
+import { SoundRoom } from './SoundRoom';
 
 const pickForMe = (projects: Project[]) => projects.find(waitsForYou) ?? projects[0];
 /** The sidebar component remembers in this cookie whether it was folded. */
@@ -35,10 +36,11 @@ export function App() {
   else if (inSettings) {
     page = <SettingsPage saved={snapshot.settings} canChooseFolder={snapshot.canChooseFolder} />;
   } else if (project) {
-    const hasArt = Boolean(project.build?.art?.length);
+    const { art, sounds } = project.build ?? {};
     let Room = Office;
-    if (route.inMeeting) Room = MeetingRoom;
-    else if (route.inArtRoom && hasArt) Room = ArtRoom;
+    if (route.room === 'meeting') Room = MeetingRoom;
+    else if (route.room === 'art' && art?.length) Room = ArtRoom;
+    else if (route.room === 'sound' && sounds?.length) Room = SoundRoom;
     page = <Room key={project.id} project={project} />;
   }
 

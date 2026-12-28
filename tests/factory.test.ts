@@ -8,7 +8,7 @@ import type { Effort, RoleId } from '../server/crews.ts';
 import { Factory, NotNow, type Outside } from '../server/factory.ts';
 import { GODOT_IMAGE, makeWindowsGame } from '../server/godot.ts';
 import { EXAMPLE } from '../server/models.ts';
-import { accountFor, guestsOf, hasUnread, nextPiece, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
+import { accountFor, guestsOf, hasUnread, isReadyForYou, nextPiece, stageOf, type Issue, type RepoChoice, type Stage } from '../server/project.ts';
 import { OutOfEnergy, Trouble } from '../server/trouble.ts';
 import type { RunWorker } from '../server/worker.ts';
 import { AppDidNotStart } from '../server/workshop.ts';
@@ -675,6 +675,143 @@ test('a model that was never made stops the work with a reason', async () => {
   factory.sendAboutArt(id, 'fox', 'Again please');
   await vi.waitFor(() => expect(project().problem?.message).toContain('didn’t get a model'));
   expect(piece('fox').making).toBe(false);
+});
+
+const plannedSound = (name: string, kind: string) => ({ name, title: `The ${name}`, details: 'Loud', kind });
+
+/** A game with sounds to approve. With `models`, the artist never finishes them. `content` is what each file holds. */
+async function reachSoundRoom(models: string[] = []) {
+  const { game } = BRIEFS;
+  planGame('Fox Run', { play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' });
+  special.set(game.splitWork.answer, [
+    {
+      image: GODOT_IMAGE,
+      tasks: [{ title: 'first run', details: 'D', owner: 'gamedev' }],
+      models: models.map((name) => ({ name, title: `The ${name}`, details: 'Small' })),
+      sounds: [plannedSound('hit', 'effect'), plannedSound('step', 'effect'), plannedSound('theme', 'music')],
+      say: 'Go',
+    },
+  ]);
+  special.set(game.test.answer, Array.from({ length: 3 }, () => ({ issues: [], say: 'Fun' })));
+  special.set(game.review.answer, Array.from({ length: 3 }, () => ({ issues: [], say: 'Clean' })));
+  const content: Record<string, string> = { 'hit-1.wav': 'a', 'hit-2.wav': 'b', 'step.wav': 'c', 'theme-calm.ogg': 'd' };
+  const madeBy: Record<string, string[]> = { effects: ['hit-1.wav', 'hit-2.wav', 'step.wav'], music: ['theme-calm.ogg'] };
+  vi.mocked(outside.workshop.run).mockImplementation(async ({ folder }, script) => {
+    const files = madeBy[script.replace('make-sounds ', '')] ?? [];
+    for (const file of files) writeFileSync(join(folder, 'sounds', file), content[file]!);
+    const numbers = { seconds: 1, loudness: -12, peakAt: 0, deep: 0, middle: 1, bright: 0, problems: [] };
+    return { ok: true, output: JSON.stringify(files.map((file) => ({ ...numbers, name: file, of: file.split(/[-.]/)[0], file }))) };
+  });
+  const refused: string[] = [];
+  outside.runWorker = async (job) => {
+    if (job.kit?.sounds && job.role === 'sound') {
+      mkdirSync(join(job.kit.folder, 'sounds'), { recursive: true });
+      const script = job.prompt.includes('all in sounds/music.py') ? 'music' : 'effects';
+      writeFileSync(join(job.kit.folder, 'sounds', `${script}.py`), '');
+      // Two versions must not get the same time.
+      await sleep(5);
+      await job.kit.sounds(script);
+      refused.push((await job.kit.sounds('other')).text);
+      special.set(BRIEFS.game.sounds.answer, [
+        { answers: ['hit', 'step', 'theme'].map((name) => ({ name, say: `About ${name}` })) },
+      ]);
+    }
+    return fakeWorker(job);
+  };
+  const id = await factory.create('game', 'A fox who runs');
+  await reach('meeting');
+  if (models.length > 0) frozen = 'art';
+  await factory.approve(id, 1);
+  await reach('art');
+  return { id, content, refused };
+}
+
+const soundOf = (name: string) => project().build!.sounds!.find((one) => one.name === name)!;
+const heard = (...names: string[]) => names.map((name) => ({ name, madeAt: soundOf(name).madeAt! }));
+const allMade = () => vi.waitFor(() => expect(project().build!.sounds!.every(isReadyForYou)).toBe(true));
+
+test('you approve every sound before the game is built', async () => {
+  const { id, refused } = await reachSoundRoom();
+  await allMade();
+  // One job for all effects, and one for the music.
+  expect(timesAsked('sound')).toBe(2);
+  expect(refused[0]).toContain('Work only on "effects"');
+  expect(soundOf('hit')).toMatchObject({ files: ['hit-1.wav', 'hit-2.wav'], chat: [{ who: 'sound', text: 'About hit' }] });
+  expect(factory.soundFile(id, 'hit', 1)).toContain('hit-2.wav');
+  expect(factory.soundFile(id, 'hit', 2)).toBeNull();
+
+  factory.approveSounds(id, heard('hit', 'step'));
+  expect(stageOf(project())).toBe('art');
+  factory.approveSounds(id, heard('theme'));
+  await reach('demo');
+  expect(saved).toEqual(expect.arrayContaining(['feat: add the effects', 'feat: add the music']));
+  expect(jobs.findLast(({ role }) => role === 'gamedev')!.prompt).toContain('sounds/hit-1.wav, sounds/hit-2.wav');
+});
+
+test('a change to one sound leaves the others approved', async () => {
+  const { id, content } = await reachSoundRoom();
+  await allMade();
+  const old = heard('hit');
+  factory.approveSounds(id, heard('step'));
+  content['hit-1.wav'] = 'heavier';
+  factory.sendAboutSound(id, 'hit', 'Make it heavier');
+  expect(() => factory.approveSounds(id, old)).toThrow('still working');
+  await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(3));
+  const asked = jobs.at(-1)!;
+  expect(asked.prompt).toContain('you: Make it heavier');
+  expect(asked.prompt).not.toContain('- step (The step, already made)');
+  expect(soundOf('step').status).toBe('approved');
+  expect(() => factory.approveSounds(id, old)).toThrow('just changed');
+
+  // Whatever changes without being asked for comes back to you.
+  content['step.wav'] = 'different';
+  factory.sendAboutSound(id, 'hit', 'Shorter');
+  await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(5));
+  expect(soundOf('step').status).toBe('ready');
+});
+
+test('a question about an approved sound changes nothing', async () => {
+  const { id, content } = await reachSoundRoom();
+  await allMade();
+  factory.approveSounds(id, heard('hit', 'step', 'theme'));
+  await reach('demo');
+  const tests = timesAsked('test');
+  factory.sendAboutSound(id, 'hit', 'What is it made of?');
+  await reach('demo');
+  expect(timesAsked('test')).toBe(tests);
+
+  content['hit-1.wav'] = 'new';
+  factory.sendAboutSound(id, 'hit', 'Softer');
+  await vi.waitFor(() => expect(isReadyForYou(soundOf('hit'))).toBe(true));
+  factory.approveSounds(id, heard('hit'));
+  await reach('demo');
+  expect(timesAsked('test')).toBe(tests + 1);
+});
+
+test('the Sound Designer answers you while the artist is still busy', async () => {
+  const { id } = await reachSoundRoom(['fox']);
+  await allMade();
+  expect(project().build!.art![0]!.making).toBe(true);
+  factory.sendAboutSound(id, 'hit', 'Louder');
+  await vi.waitFor(() => expect(soundOf('hit').chat).toHaveLength(3));
+  expect(project().build!.art![0]!.making).toBe(true);
+  factory.leaveSoundsToTeam(id);
+  expect(project().build!.sounds!.every(({ status }) => status === 'approved')).toBe(true);
+  expect(stageOf(project())).toBe('art');
+  expect(() => factory.leaveSoundsToTeam(id)).toThrow('no sounds to finish');
+});
+
+test('a sound that was never made stops the work with a reason', async () => {
+  const { id } = await reachSoundRoom();
+  await allMade();
+  outside.runWorker = async (job) => {
+    soundOf('hit').files = [];
+    return fakeWorker(job);
+  };
+  special.set(BRIEFS.game.sounds.answer, [{ answers: [] }]);
+  factory.sendAboutSound(id, 'hit', 'Again');
+  await vi.waitFor(() => expect(project().problem?.message).toContain('didn’t get “The hit” done'));
+  expect(soundOf('hit').making).toBe(false);
 });
 
 test('settings apply at once and are remembered', async () => {

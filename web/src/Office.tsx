@@ -1,23 +1,29 @@
-import { Palette, Users, X } from 'lucide-react';
+import { AudioLines, Palette, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { RoleId } from '../../server/crews.ts';
-import { stageOf, type Project } from '../../server/project.ts';
-import { lookAt, NAMES, needsYou, WHY_STOPPED } from './crew';
+import type { Project } from '../../server/project.ts';
+import { lookAt, NAMES, needsYou, roomsThatNeedYou, WHY_STOPPED } from './crew';
 import { OfficeFloor } from './floor/OfficeFloor';
 import { ProjectPage } from './ProjectPage';
 import { roomThatNeedsYou } from './route';
 import { GoesOn } from './Stopped';
 import { TimeDetails } from './TimeLeft';
 
+const DOORS = {
+  art: { Icon: Palette, label: 'Open the art room' },
+  sound: { Icon: AudioLines, label: 'Open the sound room' },
+  meeting: { Icon: Users, label: 'Join the meeting' },
+};
+
 export function Office({ project }: { project: Project }) {
   const [selected, setSelected] = useState<RoleId | null>(null);
-  const isArt = stageOf(project) === 'art';
+  const { Icon, label } = DOORS[roomsThatNeedYou(project)[0] ?? 'meeting'];
   const join = (
     <Button render={<a href={roomThatNeedsYou(project)} />} nativeButton={false}>
-      {isArt ? <Palette /> : <Users />}
-      {isArt ? 'Open the art room' : 'Join the meeting'}
+      <Icon />
+      {label}
     </Button>
   );
   return (

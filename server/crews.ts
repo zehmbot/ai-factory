@@ -1,7 +1,7 @@
 /** Who works on each kind of project. Shared by the server and the interface. */
 
 export type Kind = 'web' | 'game';
-export type DeveloperId = 'front' | 'back' | 'gamedev' | 'art' | 'level';
+export type DeveloperId = 'front' | 'back' | 'gamedev' | 'art' | 'sound' | 'level';
 export type RoleId =
   | 'research'
   | 'pm'
@@ -38,9 +38,9 @@ export const CREWS: Record<Kind, Crew> = {
     host: 'pm',
   },
   game: {
-    roles: ['research', 'pm', 'cto', 'gamedesign', 'level', 'art', 'gamedev', 'test', 'review'],
+    roles: ['research', 'pm', 'cto', 'gamedesign', 'level', 'art', 'sound', 'gamedev', 'test', 'review'],
     designer: 'gamedesign',
-    developers: ['gamedev', 'art', 'level'],
+    developers: ['gamedev', 'art', 'sound', 'level'],
     advisers: ['gamedev', 'art'],
     lead: 'gamedev',
     host: 'gamedesign',
@@ -60,6 +60,7 @@ export const RECOMMENDED_EFFORT: Record<RoleId, Effort> = {
   back: 'medium',
   gamedev: 'medium',
   art: 'medium',
+  sound: 'medium',
   level: 'medium',
   test: 'low',
   review: 'high',

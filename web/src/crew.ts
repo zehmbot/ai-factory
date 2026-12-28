@@ -1,5 +1,5 @@
 import { CREWS, type Kind, type RoleId, type Seat } from '../../server/crews.ts';
-import { guestsOf, hasUnread, isMeeting, nextPiece, stageOf, type Pace, type Project, type Stop, type StopReason } from '../../server/project.ts';
+import { guestsOf, hasUnread, isMeeting, isReadyForYou, stageOf, type Pace, type Project, type Stop, type StopReason } from '../../server/project.ts';
 
 export const NAMES: Record<RoleId, string> = {
   research: 'Trend Researcher',
@@ -11,6 +11,7 @@ export const NAMES: Record<RoleId, string> = {
   gamedesign: 'Game Designer',
   level: 'Level Designer',
   art: 'Technical Artist',
+  sound: 'Sound Designer',
   gamedev: 'Game Developer',
   test: 'Test Engineer',
   review: 'Code Reviewer',
@@ -27,6 +28,7 @@ export const SEAT_NAMES: Record<Seat, string> = {
   gamedesign: 'Design',
   level: 'Levels',
   art: 'Art',
+  sound: 'Sound',
   gamedev: 'Code',
   test: 'Tester',
   review: 'Reviewer',
@@ -68,10 +70,17 @@ export function lookAt(p: Project, id: RoleId): Look {
   return { mood: status, doing: doing || 'Waiting for their turn', log, pace, stop };
 }
 
-export function needsYou(p: Project) {
-  if (p.problem) return false;
-  return stageOf(p) === 'art' ? !nextPiece(p.build!) : isMeeting(p) && !hasUnread(p);
+export type Room = 'art' | 'sound' | 'meeting';
+
+/** The rooms where something waits for the user. The others may still be working. */
+export function roomsThatNeedYou(p: Project): Room[] {
+  if (p.problem) return [];
+  if (stageOf(p) !== 'art') return isMeeting(p) && !hasUnread(p) ? ['meeting'] : [];
+  const { art = [], sounds = [] } = p.build!;
+  return [...(art.some(isReadyForYou) ? ['art' as const] : []), ...(sounds.some(isReadyForYou) ? ['sound' as const] : [])];
 }
+
+export const needsYou = (p: Project) => roomsThatNeedYou(p).length > 0;
 
 export type Status = 'Needs you' | 'Working' | 'Stopped' | 'Finished';
 
@@ -83,6 +92,8 @@ export function shortStatus(p: Project): Status {
   if (needsYou(p)) return 'Needs you';
   return stageOf(p) === 'done' ? 'Finished' : 'Working';
 }
+
+const allApproved = (pieces: { status: string }[]) => pieces.every(({ status }) => status === 'approved');
 
 export function headline(p: Project) {
   const thing = THINGS[p.kind];
@@ -100,10 +111,13 @@ export function headline(p: Project) {
     case 'split':
       return 'The CTO is splitting up the work.';
     case 'art': {
-      const art = p.build!.art!;
-      const approved = art.filter(({ status }) => status === 'approved').length;
-      if (needsYou(p)) return 'The Technical Artist wants to show you the models.';
-      return `The Technical Artist is making the models, ${approved} of ${art.length} approved.`;
+      const [first] = roomsThatNeedYou(p);
+      if (first === 'art') return 'The Technical Artist wants to show you the models.';
+      if (first === 'sound') return 'The Sound Designer wants you to listen to the sounds.';
+      const { art = [], sounds = [] } = p.build!;
+      if (allApproved(sounds)) return 'The Technical Artist is making the models.';
+      if (allApproved(art)) return 'The Sound Designer is making the sounds.';
+      return 'The Technical Artist and the Sound Designer are making the models and sounds.';
     }
     case 'build': {
       const { tasks } = p.build!;

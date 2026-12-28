@@ -2,7 +2,7 @@
 
 import type { Seat } from '../../../server/crews.ts';
 import {
-  BLUE, DARK_WOOD, GREY, INK, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD,
+  BLUE, DARK_WOOD, GREEN, GREY, INK, ORANGE, PALE, PURPLE, RED, SUN, WHITE, WOOD,
 } from '../art/pixels';
 import type { Iso } from './iso';
 
@@ -68,6 +68,16 @@ const OUTFITS: Record<Seat, (b: Block, t: number) => void> = {
     b(5, 3, 8, 6, 3, 2, INK);
     b(6, 4, 10, 1, 1, 1, WHITE);
     b(9, 4, 10, 1, 1, 1, RED);
+  },
+  sound(b, t) {
+    b(1, TOP, 3, 14, 1, 2, INK);
+    b(1, 6, 3, 1, 4, 2, INK);
+    b(14, 6, 3, 1, 4, 2, INK);
+    b(0, 4, 2, 2, 4, 4, GREEN);
+    b(14, 4, 2, 2, 4, 4, GREEN);
+    const up = Math.floor(t / 4) % 4;
+    b(9, TOP + 3 + up, 3, 2, 2, 1, SUN);
+    b(10, TOP + 4 + up, 3, 1, 4, 1, SUN);
   },
   art(b) {
     b(6, TOP, 0, 4, 3, 8, PURPLE);

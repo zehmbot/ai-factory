@@ -1,4 +1,4 @@
-import { Building2, Palette, Trash2, Users } from 'lucide-react';
+import { AudioLines, Building2, Palette, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   AlertDialog,
@@ -14,10 +14,10 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { stageOf, type Project } from '../../server/project.ts';
 import { deleteProject } from './api';
-import { headline, needsYou, THINGS } from './crew';
+import { headline, roomsThatNeedYou, THINGS, type Room } from './crew';
 import { ErrorText } from './ErrorText';
 import { Page } from './Page';
-import { artRoomOf, meetingOf, NEW_PROJECT, officeOf, roomThatNeedsYou, useRoute } from './route';
+import { NEW_PROJECT, officeOf, roomOf, useRoute } from './route';
 import { StoppedNotice } from './Stopped';
 import { useAction } from './useAction';
 
@@ -26,10 +26,9 @@ type Props = { project: Project; action?: ReactNode; className?: string; childre
 /** A project's page: what is happening, its two rooms, and what to do next. */
 export function ProjectPage({ project, action, className, children }: Props) {
   const { problem } = project;
-  const { inMeeting, inArtRoom } = useRoute();
-  const stage = stageOf(project);
-  const deciding = needsYou(project) && (stage === 'art' ? inArtRoom : inMeeting);
-  const status = deciding ? adviceFor(project) : headline(project);
+  const { room } = useRoute();
+  const deciding = room !== null && roomsThatNeedYou(project).includes(room);
+  const status = deciding ? adviceFor(project, room) : headline(project);
   return (
     <Page
       title={project.name}
@@ -49,29 +48,27 @@ export function ProjectPage({ project, action, className, children }: Props) {
   );
 }
 
-function adviceFor(project: Project) {
-  switch (stageOf(project)) {
-    case 'art':
-      return 'Look at the models, ask for any changes, then approve them.';
-    case 'demo':
-      return `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`;
-    default:
-      return 'Read the spec, ask for any changes, then approve it.';
-  }
+function adviceFor(project: Project, room: Room) {
+  if (room === 'art') return 'Look at the models, ask for any changes, then approve them.';
+  if (room === 'sound') return 'Listen to the sounds, ask for any changes, then approve them.';
+  if (stageOf(project) === 'demo') return `Open the ${THINGS[project.kind]}, ask for any changes, then approve it.`;
+  return 'Read the spec, ask for any changes, then approve it.';
 }
 
 function Rooms({ project }: { project: Project }) {
-  const { inMeeting, inArtRoom } = useRoute();
-  const hasArt = Boolean(project.build?.art?.length);
-  const inOffice = !inMeeting && !(inArtRoom && hasArt);
-  const rooms = [
-    { name: 'Office', href: officeOf(project.id), Icon: Building2, isOpen: inOffice },
-    ...(hasArt ? [{ name: 'Art', href: artRoomOf(project.id), Icon: Palette, isOpen: inArtRoom }] : []),
-    { name: 'Meeting', href: meetingOf(project.id), Icon: Users, isOpen: inMeeting },
-  ];
+  const { room: current } = useRoute();
+  const { art, sounds } = project.build ?? {};
+  const waiting = roomsThatNeedYou(project);
+  const doors = [
+    ...(art?.length ? [{ name: 'Art', room: 'art' as const, Icon: Palette }] : []),
+    ...(sounds?.length ? [{ name: 'Sound', room: 'sound' as const, Icon: AudioLines }] : []),
+    { name: 'Meeting', room: 'meeting' as const, Icon: Users },
+  ].map((door) => ({ ...door, href: roomOf(project.id, door.room), isOpen: door.room === current, needsYou: waiting.includes(door.room) }));
+  const inOffice = !doors.some(({ isOpen }) => isOpen);
+  const rooms = [{ name: 'Office', href: officeOf(project.id), Icon: Building2, isOpen: inOffice, needsYou: false }, ...doors];
   return (
     <nav aria-label="Rooms" className="flex h-8 bg-muted p-[3px]">
-      {rooms.map(({ name, href, Icon, isOpen }) => (
+      {rooms.map(({ name, href, Icon, isOpen, needsYou }) => (
         <a
           key={name}
           href={href}
@@ -83,8 +80,8 @@ function Rooms({ project }: { project: Project }) {
         >
           <Icon />
           {name}
-          {href === roomThatNeedsYou(project) && needsYou(project) && !isOpen && (
-            <span className="absolute -top-1 -right-1 size-2.5 bg-primary">
+          {needsYou && !isOpen && (
+            <span className="absolute -top-1 -right-1 z-10 size-2.5 bg-primary">
               <span className="sr-only">The team is waiting for you</span>
             </span>
           )}

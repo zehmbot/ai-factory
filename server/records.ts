@@ -52,6 +52,7 @@ export function upgrade(saved: Project): Project {
   // A sample that was being made is made again, unless there is an older one to show.
   if (p.sample?.status === 'working') p.sample = p.sample.pictureAt ? { ...p.sample, status: 'ready' } : null;
   if (p.build?.art) p.build = { ...p.build, art: p.build.art.map((piece) => ({ ...piece, making: false })) };
+  if (p.build?.sounds) p.build = { ...p.build, sounds: p.build.sounds.map((piece) => ({ ...piece, making: false })) };
   // Godot games from before the crew had Blender.
   if (p.build?.image.startsWith('ai-factory-godot:')) p.build = { ...p.build, image: GODOT_IMAGE };
   if (p.problem && !p.problem.reason) {

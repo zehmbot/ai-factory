@@ -86,6 +86,24 @@ const THINGS: Record<RoleId, Things> = {
       if (i === 2) b(20 - size / 2 + turn * 3, 16, 6 + size / 2, 3, 3, 1, WHITE);
     });
   },
+  sound(b, t) {
+    // Two speakers that move with the beat, and a keyboard between them.
+    const beat = t % 8 < 3 ? 1 : 0;
+    for (const x of [2, 29]) {
+      b(x, 0, 2, 10, 24, 8, INK);
+      b(x + 2 - beat, 3 - beat, 10, 6 + 2 * beat, 6 + 2 * beat, 1, GREY);
+      b(x + 4, 5, 11, 2, 2, 1, NIGHT);
+      b(x + 3, 14, 10, 4, 4, 1, GREY);
+      b(x + 4, 20, 10, 2, 1, 1, beat ? ORANGE : SUN, true);
+    }
+    b(14, 0, 4, 1, 9, 5, DARK_WOOD);
+    b(25, 0, 4, 1, 9, 5, DARK_WOOD);
+    b(13, 9, 3, 14, 2, 7, PURPLE);
+    for (let key = 0; key < 6; key++) {
+      const down = Math.floor(t / 3) % 6 === key;
+      b(14 + key * 2, 11, 6, 1, down ? 1 : 2, 4, down ? SUN : WHITE);
+    }
+  },
   gamedev(b, t) {
     b(11, 0, 0, 18, 25, 8, PURPLE);
     b(12, 20, 8, 16, 4, 1, SUN, true);

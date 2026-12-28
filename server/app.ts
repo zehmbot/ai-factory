@@ -1,7 +1,7 @@
 /** The local web server: a live view of the factory and the few things a user can ask of it. */
 
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -39,6 +39,8 @@ const Idea = Text.extend({
   repo: Repo.optional(),
 });
 const Approval = z.object({ version: z.number() });
+const Heard = z.object({ sounds: z.array(z.object({ name: z.string(), madeAt: z.number() })).min(1).max(40) });
+const SOUND_TYPES: Record<string, string> = { '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 const ModelSide = z.enum(['corner', 'all', 'compared']);
 const ArtApproval = z.object({ pictureAt: z.number() });
 
@@ -175,6 +177,24 @@ export function createApp(factory: Factory, key: string) {
     const { pictureAt } = await read(c, ArtApproval);
     factory.approveArt(c.req.param('id'), c.req.param('name'), pictureAt);
     return c.body(null, 204);
+  });
+  app.post('/api/projects/:id/sounds/:name/messages', async (c) => {
+    const { text, files } = await read(c, Message);
+    factory.sendAboutSound(c.req.param('id'), c.req.param('name'), text, files);
+    return c.body(null, 204);
+  });
+  app.post('/api/projects/:id/approve-sounds', async (c) => {
+    factory.approveSounds(c.req.param('id'), (await read(c, Heard)).sounds);
+    return c.body(null, 204);
+  });
+  app.post('/api/projects/:id/leave-sounds-to-team', (c) => {
+    factory.leaveSoundsToTeam(c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.get('/api/projects/:id/sounds/:name/:version', async (c) => {
+    const file = factory.soundFile(c.req.param('id'), c.req.param('name'), Number(c.req.param('version')));
+    const sound = file && (await readFile(file).catch(() => null));
+    return sound ? c.body(sound, 200, { 'Content-Type': SOUND_TYPES[extname(file)]! }) : c.notFound();
   });
   app.post('/api/projects/:id/leave-art-to-team', (c) => {
     factory.leaveArtToTeam(c.req.param('id'));

@@ -22,7 +22,7 @@ RUN rm -rf blender/5.3/scripts/addons_core/cycles/lib blender/5.3/datafiles/loca
 
 FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 libegl1 libgl1 libice6 libsm6 \
-  libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 vorbis-tools && rm -rf /var/lib/apt/lists/*
+  libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1 vorbis-tools mpg123 && rm -rf /var/lib/apt/lists/*
 COPY --from=blender /download/blender /opt/blender
 COPY --from=download /download/godot /usr/local/bin/godot
 COPY --from=download /download/templates /opt/godot-templates

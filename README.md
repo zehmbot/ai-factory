@@ -7,8 +7,9 @@ working web app or browser game.
 2. **You approve the spec and the stack** in the meeting room, or ask for changes. For a game, the
    team says honestly how well it can make the art style and shows a sample picture, and you can still change it.
    You can also give the team files in the chat: pictures, .glb models, sounds and fonts.
-3. **For a 3D game, you approve the models** in the art room. The artist makes the main character first. You
-   talk to them about each model, add reference pictures, and approve it before the game is built.
+3. **For a game made with Godot, you approve the models and the sounds** before the game is built. In the art room
+   you turn each model around, play its animations and talk to the artist. In the sound room you listen to every
+   effect and the music, and talk to the Sound Designer.
 4. **The team builds it.** The developers write the code, the Test Engineer uses the app in a real
    browser, and the Code Reviewer reads the code. Problems go back to the developers.
 5. **You try the app and approve it.** If you gave the project a GitHub repository, it is sent there

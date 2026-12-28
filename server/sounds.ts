@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { isInside, type Kit } from './kit.ts';
+import type { SoundPiece } from './project.ts';
 
 const SOUNDS = 'sounds';
 const Name = z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/);
@@ -11,6 +12,9 @@ const Name = z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/);
 const Reports = z.array(
   z.object({
     name: z.string(),
+    /** The sound this file belongs to, and its file name. */
+    of: z.string(),
+    file: z.string(),
     seconds: z.number(),
     loudness: z.number(),
     peakAt: z.number(),
@@ -21,9 +25,14 @@ const Reports = z.array(
   }),
 );
 
-export type MadeSounds = { text: string; picture: Buffer | null };
+export type SoundFile = { of: string; file: string };
+export type MadeSounds = { text: string; picture: Buffer | null; files: SoundFile[] };
 
-const failed = (text: string): MadeSounds => ({ text, picture: null });
+export const soundPath = (file: string) => join(SOUNDS, file);
+/** The script that makes them. */
+export const scriptOf = ({ kind }: Pick<SoundPiece, 'kind'>) => (kind === 'music' ? 'music' : 'effects');
+
+const failed = (text: string): MadeSounds => ({ text, picture: null, files: [] });
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** Runs sounds/<name>.py. Whatever goes wrong is told to the worker, who can fix the script. */
@@ -47,6 +56,7 @@ export async function makeSounds(folder: string, name: string, run: NonNullable<
         'bottom to 16 kHz at the top. The dotted lines are 100 Hz, 1 kHz and 10 kHz.',
     ].join('\n'),
     picture: await read(join(SOUNDS, 'pictures', `${name}.png`)),
+    files: reports.map(({ of, file }) => ({ of, file })),
   };
 }
 
@@ -64,6 +74,8 @@ export const SOUND_GUIDE = `How you make sounds and music here:
   crackle, dust or echo. Press strong hits together with np.tanh.
 - Creatures speak with voice(): low mouth numbers and a slow rattle for big ones, high and quick for small ones.
   Mix in breath, made with sweep(noise(…)). A pain sound rises or breaks, a death falls and runs out of air.
+- If the person gave sound files, given("name.mp3") brings one in, to use as it is or as a layer. You can't hear it, so
+  look at its picture first, and do with it what they asked.
 - Match the animations: a sound peaks when the hit lands, and starts within 0.05 s. Give every sound that is heard often
   three versions. What is heard often is short, soft and dark. What is rare and important may be long and bright.
 - Loudness: big hits 0.9, the player's own moves 0.6 to 0.75, footsteps and clicks 0.2 to 0.4, music 0.5 to 0.6. Keep

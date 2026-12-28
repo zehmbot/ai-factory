@@ -1,31 +1,20 @@
-import { Brush, Check, Clock, Columns2, FastForward, Eye, Grid2x2, LoaderCircle, MessageSquare, Rotate3d, type LucideIcon } from 'lucide-react';
+import { Brush, Check, Columns2, FastForward, Grid2x2, Rotate3d } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { hasUnread, stageOf, type ArtPiece, type Project } from '../../server/project.ts';
+import { hasUnread, isReadyForYou, type ArtPiece, type Project } from '../../server/project.ts';
 import { approveArt, leaveArtToTeam, modelFileLink, modelLink, sendAboutArt } from './api';
 import { Chat } from './Chat';
 import { ErrorText } from './ErrorText';
+import { Progress } from './PieceProgress';
 import { ProjectPage } from './ProjectPage';
 import { TimeLeft } from './TimeLeft';
 import { useAction } from './useAction';
 
 /** Only loaded in this room, because drawing in 3D takes a lot of code. */
 const ModelViewer = lazy(() => import('./ModelViewer'));
-
-type Look = { label: string; Icon: LucideIcon; className?: string };
-
-function lookOf(piece: ArtPiece): Look {
-  if (piece.making) return { label: 'Working on it', Icon: LoaderCircle, className: '[&>svg]:animate-spin motion-reduce:[&>svg]:animate-none' };
-  if (hasUnread(piece)) return { label: 'Reads your message next', Icon: MessageSquare };
-  if (piece.status === 'approved') return { label: 'Approved', Icon: Check };
-  if (piece.status === 'ready') return { label: 'Needs you', Icon: Eye, className: 'text-clawd font-medium' };
-  return { label: 'Not started', Icon: Clock };
-}
-
-const isReadyForYou = (piece: ArtPiece) => piece.status === 'ready' && !piece.making && !hasUnread(piece);
 
 /** Where the user and the artist agree on each model before the game is built around it. */
 export function ArtRoom({ project }: { project: Project }) {
@@ -35,7 +24,7 @@ export function ArtRoom({ project }: { project: Project }) {
   return (
     <ProjectPage
       project={project}
-      action={stageOf(project) === 'art' && !project.build!.artAlone && <LeaveToTeam project={project} />}
+      action={art.some(({ status }) => status !== 'approved') && !project.build!.artAlone && <LeaveToTeam project={project} />}
       className="grid auto-rows-max grid-cols-1 gap-4 bg-muted/50 lg:grid-cols-[13rem_1.25fr_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
     >
       <nav aria-label="Models" className="min-h-0 lg:overflow-y-auto">
@@ -82,7 +71,6 @@ type PieceProps = { project: Project; piece: ArtPiece };
 
 function PieceButton({ project, piece, isOpen, onOpen }: PieceProps & { isOpen: boolean; onOpen: () => void }) {
   const model = modelOf(project, piece);
-  const { label, Icon, className } = lookOf(piece);
   return (
     <button
       type="button"
@@ -102,10 +90,7 @@ function PieceButton({ project, piece, isOpen, onOpen }: PieceProps & { isOpen: 
       )}
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-sm font-medium first-letter:uppercase">{piece.title}</span>
-        <span className={cn('flex items-center gap-1 text-xs text-muted-foreground [&>svg]:size-3 [&>svg]:shrink-0', className)}>
-          <Icon />
-          {label}
-        </span>
+        <Progress piece={piece} />
       </span>
     </button>
   );
