@@ -10,7 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { LiveApp } from './live-app.ts';
-import type { Made } from './models.ts';
+import { Comparison, type Made } from './models.ts';
 import { AppDidNotStart } from './workshop.ts';
 
 type Run = (script: string) => Promise<{ ok: boolean; output: string }>;
@@ -22,6 +22,8 @@ export type Kit = {
   app?: LiveApp;
   /** Builds the 3D model with this name from its recipe. */
   model?: (name: string) => Promise<Made>;
+  /** Puts a 3D model beside a picture the user gave. */
+  compare?: (comparison: Comparison) => Promise<Made>;
   /** Shows a 3D model the user gave. */
   look?: (name: string) => Promise<Made>;
 };
@@ -29,12 +31,13 @@ export type Kit = {
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 const EDIT_TOOLS = ['Write', 'Edit'];
 
-export function toolsFor({ folder, canEdit, run, app, model, look }: Kit): Partial<Options> {
+export function toolsFor({ folder, canEdit, run, app, model, compare, look }: Kit): Partial<Options> {
   const files = canEdit ? [...READ_TOOLS, ...EDIT_TOOLS] : READ_TOOLS;
   const custom = [
     ...(run ? [runTool(run)] : []),
     ...(app ? [tryAppTool(app)] : []),
     ...(model ? [makeModelTool(model)] : []),
+    ...(compare ? [compareTool(compare)] : []),
     ...(look ? [lookTool(look)] : []),
   ];
   return {
@@ -121,10 +124,19 @@ const tryAppTool = (app: LiveApp) =>
 const makeModelTool = (make: NonNullable<Kit['model']>) =>
   tool(
     'make_model',
-    'Builds models/<name>.glb from the recipe in models/<name>.json with Blender. Returns its size, ' +
-      'any problems, and pictures from four sides.',
+    'Builds models/<name>.glb from the recipe in models/<name>.json, and for characters from the script ' +
+      'models/<name>.py. Returns its size, any problems, pictures from four sides, and frames of its animations.',
     { name: z.string().describe('Such as fox') },
     async ({ name }) => showMade(await make(name)),
+  );
+
+const compareTool = (compare: NonNullable<Kit['compare']>) =>
+  tool(
+    'compare_model',
+    'Shows a part of a picture the person gave on the left, and your finished model from the same side on ' +
+      'the right. The person sees the latest one too.',
+    Comparison.shape,
+    async (comparison) => showMade(await compare(comparison)),
   );
 
 const lookTool = (look: NonNullable<Kit['look']>) =>
@@ -135,8 +147,8 @@ const lookTool = (look: NonNullable<Kit['look']>) =>
     async ({ name }) => showMade(await look(name)),
   );
 
-const showMade = ({ text, sheet }: Made) => ({
-  content: [{ type: 'text' as const, text }, ...(sheet ? [asImage(sheet)] : [])],
+const showMade = ({ text, sheet, moves }: Made) => ({
+  content: [{ type: 'text' as const, text }, ...[sheet, moves].flatMap((picture) => (picture ? [asImage(picture)] : []))],
 });
 
 const asImage = (picture: Buffer) => ({

@@ -39,6 +39,7 @@ const Idea = Text.extend({
   repo: Repo.optional(),
 });
 const Approval = z.object({ version: z.number() });
+const ModelSide = z.enum(['corner', 'all', 'compared']);
 const ArtApproval = z.object({ pictureAt: z.number() });
 
 const tooBig = (c: Context) => c.json({ message: 'That file is too big. A file can be up to 50 MB.' }, 413);
@@ -180,10 +181,15 @@ export function createApp(factory: Factory, key: string) {
     return c.body(null, 204);
   });
   app.get('/api/projects/:id/models/:name', async (c) => {
-    const fromAllSides = c.req.query('sides') === 'all';
-    const file = factory.modelPicture(c.req.param('id'), c.req.param('name'), fromAllSides);
+    const side = ModelSide.safeParse(c.req.query('side'));
+    const file = factory.modelPicture(c.req.param('id'), c.req.param('name'), side.data);
     const picture = file && (await readFile(file).catch(() => null));
     return picture ? c.body(picture, 200, { 'Content-Type': 'image/jpeg' }) : c.notFound();
+  });
+  app.get('/api/projects/:id/models/:name/file', async (c) => {
+    const file = factory.modelFile(c.req.param('id'), c.req.param('name'));
+    const model = file && (await readFile(file).catch(() => null));
+    return model ? c.body(model, 200, { 'Content-Type': 'model/gltf-binary' }) : c.notFound();
   });
   app.post('/api/projects/:id/retry', (c) => {
     factory.retry(c.req.param('id'));

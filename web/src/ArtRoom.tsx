@@ -1,16 +1,19 @@
-import { Brush, Check, Clock, FastForward, Eye, LoaderCircle, MessageSquare, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { Brush, Check, Clock, Columns2, FastForward, Eye, Grid2x2, LoaderCircle, MessageSquare, Rotate3d, type LucideIcon } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { hasUnread, stageOf, type ArtPiece, type Project } from '../../server/project.ts';
-import { approveArt, leaveArtToTeam, modelLink, sendAboutArt, viewsLink } from './api';
+import { approveArt, leaveArtToTeam, modelFileLink, modelLink, sendAboutArt } from './api';
 import { Chat } from './Chat';
 import { ErrorText } from './ErrorText';
 import { ProjectPage } from './ProjectPage';
 import { TimeLeft } from './TimeLeft';
 import { useAction } from './useAction';
+
+/** Only loaded in this room, because drawing in 3D takes a lot of code. */
+const ModelViewer = lazy(() => import('./ModelViewer'));
 
 type Look = { label: string; Icon: LucideIcon; className?: string };
 
@@ -108,16 +111,28 @@ function PieceButton({ project, piece, isOpen, onOpen }: PieceProps & { isOpen: 
   );
 }
 
+const SIDES = {
+  live: { label: 'Turn it around', Icon: Rotate3d },
+  all: { label: 'All sides', Icon: Grid2x2 },
+  compared: { label: 'Next to your picture', Icon: Columns2 },
+};
+type Side = keyof typeof SIDES;
+
 /** `onApproved` moves on to the next model that needs a look. */
 function Piece({ project, piece, onApproved }: PieceProps & { onApproved: () => void }) {
-  const [allSides, setAllSides] = useState(false);
+  const [chosen, setChosen] = useState<Side>('live');
   const { busy, error, run } = useAction();
   const model = modelOf(project, piece);
   const { pace } = project.workers.art;
   const approve = async () => {
     if (await run(() => approveArt(project.id, model!))) onApproved();
   };
-  const link = model && (allSides ? viewsLink(project.id, model) : modelLink(project.id, model));
+  // Only a finished version has a comparison.
+  const side = chosen === 'compared' && !model?.isCompared ? 'live' : chosen;
+  const sides = (Object.keys(SIDES) as Side[]).filter((one) => one !== 'compared' || model?.isCompared);
+  const link = model && modelLink(project.id, model, side === 'live' ? 'corner' : side);
+  // Models without a stage of their own are shown like the others.
+  const stage = model?.stage ?? project.build!.models?.find((other) => other.stage)?.stage;
   return (
     <Card className="min-h-0">
       <CardHeader>
@@ -135,15 +150,21 @@ function Piece({ project, piece, onApproved }: PieceProps & { onApproved: () => 
         )}
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
-        {link ? (
+        {model && side === 'live' && (
+          <Suspense fallback={<div className="min-h-48 flex-1 border bg-muted" />}>
+            <ModelViewer key={model.pictureAt} link={modelFileLink(project.id, model)} title={piece.title} stage={stage} picture={link!} />
+          </Suspense>
+        )}
+        {link && side !== 'live' && (
           <a href={link} target="_blank" rel="noreferrer" title="Open the picture" className="grid min-h-0 flex-1 place-items-center border bg-muted">
             <img
               src={link}
-              alt={allSides ? `${piece.title} from four sides, next to a person` : piece.title}
+              alt={`${piece.title}: ${SIDES[side].label.toLowerCase()}`}
               className="max-h-full min-h-0 w-full object-contain max-lg:aspect-square"
             />
           </a>
-        ) : (
+        )}
+        {!link && (
           <div className={cn('grid min-h-48 flex-1 place-items-center border bg-muted', piece.making && 'animate-pulse motion-reduce:animate-none')}>
             <Brush className="size-10 text-clawd" />
           </div>
@@ -170,12 +191,16 @@ function Piece({ project, piece, onApproved }: PieceProps & { onApproved: () => 
               Approve this model
             </Button>
           )}
-          {model && (
-            <Button variant="outline" onClick={() => setAllSides(!allSides)}>
-              <Eye />
-              {allSides ? 'Show it up close' : 'Show all sides'}
-            </Button>
-          )}
+          {model &&
+            sides.map((one) => {
+              const { label, Icon } = SIDES[one];
+              return (
+                <Button key={one} variant={one === side ? 'secondary' : 'ghost'} aria-pressed={one === side} onClick={() => setChosen(one)}>
+                  <Icon />
+                  {label}
+                </Button>
+              );
+            })}
         </div>
         <ErrorText>{error}</ErrorText>
       </CardContent>

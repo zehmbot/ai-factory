@@ -48,7 +48,7 @@ The factory's own files, such as your settings, are in `.ai-factory` in your use
 ## How it fits together
 
 Everything is TypeScript, except the files in `docker/godot/model-maker/`, because Blender only understands
-Python. The server uses Node.js and Hono, the interface React with Tailwind CSS and shadcn/ui, the
+Python. The server uses Node.js and Hono, the interface React with Tailwind CSS, shadcn/ui and three.js, the
 workers the Claude Agent SDK, and saved projects SQLite.
 
 | Part | Job |
@@ -69,7 +69,7 @@ workers the Claude Agent SDK, and saved projects SQLite.
 | `server/samples.ts` | Makes the sample picture of a game's art style, beside the meeting |
 | `server/given-files.ts` | Checks and keeps the files you give the team |
 | `docker/godot/` | Godot and Blender in Docker, with a starting point for new games |
-| `docker/godot/model-maker/` | Builds the models from their recipes, and paints their textures |
+| `docker/godot/model-maker/` | Builds the models: props and voxel art from recipes (`build.py`), and animated characters from scripts (`character.py`) |
 | `server/history.ts` | Saves work with git and sends it to GitHub |
 | `server/open-on-pc.ts` | Starts a Windows game or shows it in its folder |
 | `server/app.ts` | Local web server |

@@ -18,6 +18,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(__file__))
 import paint
+import voxels
 
 TO_BLENDER = Matrix.Rotation(math.radians(90), 4, "X")
 TO_RECIPE = TO_BLENDER.inverted()
@@ -311,22 +312,92 @@ def straighten_borders(mesh):
     bm.free()
 
 
-def build(recipe):
+def make_copies(spec, name, materials):
+    """The part itself, and the copies "repeat" and "mirror" ask for."""
+    first = make_part(spec, name, materials)
+    place = first.matrix_world.copy()
+    objects = []
+    for n, move in enumerate(copies_of(spec)):
+        obj = first
+        if n > 0:
+            obj = first.copy()
+            obj.data = first.data.copy()
+            bpy.context.scene.collection.objects.link(obj)
+            obj.matrix_world = TO_BLENDER @ move @ TO_RECIPE @ place
+        keep_outside_out(obj)
+        objects.append(obj)
+    return objects
+
+
+def make_cubes(name, group, specs, materials, nudge):
+    """One group of voxels. Its shapes are written as if it stood straight, then it is turned and moved.
+
+    `nudge` makes groups differ in size by a hair, because sides in exactly the same place flicker.
+    """
+    size, keys = group["size"], list(materials)
+    shapes = []
+    for spec in specs:
+        for obj in make_copies(spec, name, materials):
+            corners = [TO_RECIPE @ obj.matrix_world @ v.co for v in obj.data.vertices]
+            shapes.append((corners, [list(p.vertices) for p in obj.data.polygons], spec["material"]))
+            bpy.data.objects.remove(obj)
+    cells = voxels.fill(shapes, size)
+    if not cells:
+        raise ValueError(f'The voxel group "{name}" is empty. Its cubes may be too big for its shapes.')
+    if group.get("rough"):
+        voxels.roughen(cells, group["rough"], name)
+    mesh = voxels.make_mesh(cells, size * nudge, name, {key: i for i, key in enumerate(keys)}, name)
+    for key in keys:
+        mesh.materials.append(materials[key])
+    objects = [(group.get("piece", BODY), link(name, mesh, matrix_of({k: group[k] for k in ("at", "rotate") if k in group})))]
+    if group.get("mirror"):
+        other = link(name, mesh.copy(), Matrix.Identity(4))
+        other.matrix_world = TO_BLENDER @ Matrix.Scale(-1, 4, (1, 0, 0)) @ TO_RECIPE @ objects[0][1].matrix_world
+        keep_outside_out(other)
+        objects.append((group.get("mirrorPiece", group.get("piece", BODY)), other))
+    return objects
+
+
+def run_script(name, materials, take):
+    """Runs the artist's own models/<name>.py. Whatever it adds is checked and painted like any part."""
+
+    def add(corners, faces, material, piece=BODY, smooth=False):
+        """A shape from its corners [[x, y, z], ...] and faces [[0, 1, 2], ...], in the recipe's directions."""
+        mesh = bpy.data.meshes.new("script")
+        mesh.from_pydata([Vector(c) for c in corners], [], faces)
+        mesh.validate()
+        return add_object(link("script", mesh, Matrix.Identity(4)), material, piece, smooth)
+
+    def add_object(obj, material, piece=BODY, smooth=False):
+        """A mesh object made with bpy, in Blender's own directions: Z up, front along -Y."""
+        bpy.context.view_layer.update()
+        apply_modifiers(obj)
+        obj.data.materials.clear()
+        obj.data.materials.append(materials[material])
+        if smooth:
+            obj.data.shade_smooth()
+        else:
+            obj.data.shade_flat()
+        keep_outside_out(obj)
+        take(piece, obj)
+        return obj
+
+    file = os.path.abspath(f"{name}.py")
+    with open(file, encoding="utf-8") as source:
+        code = compile(source.read(), file, "exec")
+    exec(code, {"__name__": "model", "__file__": file, "bpy": bpy, "bmesh": bmesh, "math": math, "add": add, "add_object": add_object})
+
+
+def build(recipe, model_name):
     """Makes every part, and returns the finished pieces with what the checks need."""
     materials = {name: make_material(name, spec) for name, spec in recipe["materials"].items()}
-    parts, melts, pieces, faceted = [], {}, {}, set()
+    parts, melts, pieces, faceted, cubes = [], {}, {}, set(), {}
     for i, spec in enumerate(recipe["parts"]):
         name = spec.get("name", f"part {i + 1}")
-        first = make_part(spec, name, materials)
-        place = first.matrix_world.copy()
-        for n, move in enumerate(copies_of(spec)):
-            obj = first
-            if n > 0:
-                obj = first.copy()
-                obj.data = first.data.copy()
-                bpy.context.scene.collection.objects.link(obj)
-                obj.matrix_world = TO_BLENDER @ move @ TO_RECIPE @ place
-            keep_outside_out(obj)
+        if spec.get("voxel"):
+            cubes.setdefault(spec["voxel"], []).append(spec)
+            continue
+        for obj in make_copies(spec, name, materials):
             parts.append((name, *bounds([obj])))
             piece = spec.get("piece", BODY)
             if spec.get("melt"):
@@ -338,7 +409,22 @@ def build(recipe):
     for (piece, name), objects in melts.items():
         share = round(recipe["budget"] * 0.7 / len(melts))
         pieces.setdefault(piece, []).append(melt(objects, name, share, name in faceted))
+    for i, (name, specs) in enumerate(cubes.items()):
+        for piece, obj in make_cubes(name, recipe["voxels"][name], specs, materials, 1 + i % 6 * 0.003):
+            parts.append((name, *bounds([obj])))
+            pieces.setdefault(piece, []).append(obj)
     pivots = recipe.get("pieces", {})
+    if recipe.get("script"):
+
+        def take(piece, obj):
+            if piece != BODY and piece not in pivots:
+                raise ValueError(f'Give "{piece}" a pivot in pieces.')
+            parts.append(("script", *bounds([obj])))
+            pieces.setdefault(piece, []).append(obj)
+
+        run_script(model_name, materials, take)
+    if not pieces:
+        raise ValueError("The model is empty.")
     joined = [join(objects, name, pivots.get(name, (0, 0, 0))) for name, objects in pieces.items()]
     return parts, joined, materials
 
@@ -347,7 +433,12 @@ def build(recipe):
 
 
 def bounds(objects):
-    points = [TO_RECIPE @ obj.matrix_world @ v.co for obj in objects for v in obj.data.vertices]
+    """The corners of the box around everything, with bones in the pose they are in now."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    points = []
+    for obj in objects:
+        shown = obj.evaluated_get(graph) if obj.find_armature() else obj
+        points += [TO_RECIPE @ obj.matrix_world @ v.co for v in shown.data.vertices]
     return Vector(map(min, zip(*points))), Vector(map(max, zip(*points)))
 
 
@@ -509,9 +600,12 @@ def make(name):
         recipe = json.load(file)
     recipe.setdefault("budget", 8000)
     recipe.setdefault("materials", {})
-    parts, pieces, materials = build(recipe)
+    parts, pieces, materials = build(recipe, name)
     triangles = sum(len(p.vertices) - 2 for obj in pieces for p in obj.data.polygons)
-    if recipe.get("texture"):
+    look = recipe.get("texture", {}).get("look")
+    if look == "facets":
+        paint.paint_facets(pieces, recipe, materials, name)
+    elif look:
         paint.paint(pieces, recipe, materials, name)
     line = recipe.get("outline")
     low, high = bounds(pieces)
@@ -532,9 +626,7 @@ def make(name):
 
 def look(file):
     """Shows a model somebody else made."""
-    bpy.ops.import_scene.gltf(filepath=f"../given/{file}")
-    bpy.context.view_layer.update()
-    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons]
+    meshes = bring_in(f"../given/{file}")
     low, high = bounds(meshes)
     name = f"given-{file.removesuffix('.glb')}"
     take_pictures(low, high, f"pictures/{name}.jpg", f"pictures/{name}-views.jpg")
@@ -547,13 +639,167 @@ def look(file):
     }
 
 
+COMPARED = 700
+
+
+def fit_square(picture, size):
+    """Scales a picture into a white square."""
+    import numpy
+
+    height, width = picture.shape[:2]
+    scale = size / max(height, width)
+    tall, wide = max(1, round(height * scale)), max(1, round(width * scale))
+    rows = (numpy.arange(tall) / scale).astype(int).clip(0, height - 1)
+    columns = (numpy.arange(wide) / scale).astype(int).clip(0, width - 1)
+    square = numpy.ones((size, size, 4), dtype=numpy.float32)
+    top, left = (size - tall) // 2, (size - wide) // 2
+    small = picture[rows][:, columns]
+    square[top : top + tall, left : left + wide, :3] = small[..., :3] * small[..., 3:] + 1 - small[..., 3:]
+    return square
+
+
+def pixels_of(path):
+    import numpy
+
+    image = bpy.data.images.load(os.path.abspath(path))
+    width, height = image.size
+    values = numpy.empty(width * height * 4, dtype=numpy.float32)
+    image.pixels.foreach_get(values)
+    return values.reshape(height, width, 4)
+
+
+def bring_in(path):
+    """Opens a .glb as a game shows it. Returns its meshes."""
+    bpy.ops.import_scene.gltf(filepath=path)
+    # Blender draws bones with a little ball, which is not part of the model.
+    for obj in [o for o in bpy.data.objects if o.type == "ARMATURE"]:
+        for bone in obj.pose.bones:
+            bone.custom_shape = None
+    known = {o.name for o in bpy.context.scene.objects if o.parent or o.type != "MESH" or not o.name.startswith("Icosphere")}
+    for obj in [o for o in bpy.data.objects if o.name not in known]:
+        bpy.data.objects.remove(obj)
+    for material in bpy.data.materials:
+        # Outlines are inside-out shells, whoever made them. Drawn from both sides they would hide the model.
+        if material.use_backface_culling and "outline" in material.name.lower():
+            paint.hide_near_side(material)
+    bpy.context.view_layer.update()
+    return [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons]
+
+
+def show_move(action, moment):
+    """Puts the skeleton where it is at a moment of an animation, from 0 to 1."""
+    for obj in (o for o in bpy.context.scene.objects if o.type == "ARMATURE"):
+        data = obj.animation_data_create()
+        for track in data.nla_tracks:
+            track.mute = True
+        data.action = action
+        if getattr(action, "slots", None):
+            data.action_slot = action.slots[0]
+    start, end = action.frame_range
+    frame = start + (end - start) * moment
+    bpy.context.scene.frame_set(int(frame), subframe=frame % 1)
+    bpy.context.view_layer.update()
+
+
+MOMENTS = 5
+MOVE_SIZE = 200
+
+
+def picture_moves(name, wanted):
+    """One row for each animation, from its start to its end."""
+    import numpy
+
+    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons and obj.find_armature()]
+    actions = [next(a for a in bpy.data.actions if a.name.split("_")[0] == move) for move in wanted]
+    rows = []
+    bpy.context.scene.cycles.samples = 6
+    bpy.context.scene.render.use_persistent_data = True
+    for action in actions:
+        boxes = []
+        for i in range(MOMENTS):
+            show_move(action, i / (MOMENTS - 1))
+            boxes.append(bounds(meshes))
+        low = Vector(min(b[0][k] for b in boxes) for k in range(3))
+        high = Vector(max(b[1][k] for b in boxes) for k in range(3))
+        aim_camera(low, high, (0.8, 0.35, 1), flat=False)
+        row = []
+        for i in range(MOMENTS):
+            show_move(action, i / (MOMENTS - 1))
+            render("/tmp/move.jpg", MOVE_SIZE)
+            row.append(pixels_of("/tmp/move.jpg"))
+        rows.append(numpy.concatenate(row, axis=1))
+    # Rows go from the bottom up.
+    sheet = numpy.concatenate(rows[::-1], axis=0)
+    image = bpy.data.images.new("moves", sheet.shape[1], sheet.shape[0])
+    image.pixels.foreach_set(sheet.ravel())
+    image.filepath_raw = f"pictures/{name}-moves.jpg"
+    image.file_format = "JPEG"
+    image.save()
+
+
+def picture_character(name):
+    """Pictures of a character that build_character.py has just written."""
+    with open("/tmp/model-report.json", encoding="utf-8") as file:
+        report = json.load(file)
+    meshes = bring_in(f"{name}.glb")
+    moves = report["animations"]
+    if moves:
+        show_move(next(a for a in bpy.data.actions if a.name.split("_")[0] == moves[0]), 0)
+    take_pictures(*bounds(meshes), f"pictures/{name}.jpg", f"pictures/{name}-views.jpg")
+    if moves:
+        for obj in [o for o in bpy.context.scene.objects if o.name.startswith("person")]:
+            bpy.data.objects.remove(obj)
+        picture_moves(name, moves)
+    return report
+
+
+def compare(name, picture, left, top, right, bottom, turn, tilt):
+    """Puts a part of the user's picture beside the model, seen from the same side."""
+    import numpy
+
+    low, high = bounds(bring_in(f"{name}.glb"))
+    set_up_camera()
+    bpy.data.meshes.remove(light_up((high - low).length))
+    sky = next(node for node in bpy.context.scene.world.node_tree.nodes if node.type == "BACKGROUND")
+    sky.inputs["Color"].default_value = (1, 1, 1, 1)
+    sky.inputs["Strength"].default_value = 0.8
+    side, up = math.radians(turn), math.radians(tilt)
+    # Never exactly level, because a camera can't look along its own up direction either.
+    direction = (math.sin(side) * math.cos(up), math.sin(up) + 0.0001, math.cos(side) * math.cos(up))
+    aim_camera(low, high, direction, flat=False)
+    # Without a sky behind it the model gets the same white background as most sheets.
+    bpy.context.scene.render.film_transparent = True
+    bpy.context.scene.render.image_settings.file_format = "PNG"
+    bpy.context.scene.render.image_settings.color_mode = "RGBA"
+    render("/tmp/compared.png", COMPARED)
+
+    # Rows go from the bottom up.
+    whole = pixels_of(f"../given/{picture}")
+    height, width = whole.shape[:2]
+    part = whole[int((1 - bottom) * height) : math.ceil((1 - top) * height), int(left * width) : math.ceil(right * width)]
+    both = numpy.concatenate([fit_square(part, COMPARED), fit_square(pixels_of("/tmp/compared.png"), COMPARED)], axis=1)
+    image = bpy.data.images.new("compared", COMPARED * 2, COMPARED)
+    image.pixels.foreach_set(both.ravel())
+    image.filepath_raw = f"pictures/{name}-compared.jpg"
+    image.file_format = "JPEG"
+    image.save()
+    return {}
+
+
 def main():
     words = sys.argv[sys.argv.index("--") + 1 :]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs("pictures", exist_ok=True)
     # Godot skips folders with this file, so the pictures stay out of the game.
     open("pictures/.gdignore", "w").close()
-    report = look(words[1]) if words[0] == "look" else make(words[0])
+    if words[0] == "look":
+        report = look(words[1])
+    elif words[0] == "character":
+        report = picture_character(words[1])
+    elif words[0] == "compare":
+        report = compare(words[1], words[2], *map(float, words[3:]))
+    else:
+        report = make(words[0])
     with open("/tmp/model-report.json", "w", encoding="utf-8") as file:
         json.dump(report, file)
 

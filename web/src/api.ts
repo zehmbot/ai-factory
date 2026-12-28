@@ -49,9 +49,11 @@ export const deleteProject = (id: string) => ask('DELETE', `/projects/${id}`);
 export const playWindowsGame = (id: string) => ask('POST', `/projects/${id}/play-windows-game`);
 export const showWindowsGame = (id: string) => ask('POST', `/projects/${id}/show-windows-game`);
 export const appLink = (id: string) => `/api/projects/${id}/app`;
-export const modelLink = (id: string, { name, pictureAt }: Model) => `/api/projects/${id}/models/${name}?at=${pictureAt}`;
-/** The front, the side and two corners in one picture. */
-export const viewsLink = (id: string, model: Model) => `${modelLink(id, model)}&sides=all`;
+/** `all` shows the front, the side and two corners, and `compared` puts it beside the user's picture. */
+export const modelLink = (id: string, { name, pictureAt }: Model, side: 'corner' | 'all' | 'compared' = 'corner') =>
+  `/api/projects/${id}/models/${name}?at=${pictureAt}&side=${side}`;
+export const modelFileLink = (id: string, { name, pictureAt }: Model) =>
+  `/api/projects/${id}/models/${name}/file?at=${pictureAt}`;
 export const sendAboutArt = (id: string, name: string, text: string, files: string[]) =>
   ask('POST', `/projects/${id}/art/${name}/messages`, { text, files });
 export const approveArt = (id: string, { name, pictureAt }: Model) =>

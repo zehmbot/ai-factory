@@ -1,10 +1,14 @@
 /** Godot, for 3D games and games that run on Windows. */
 
 import { join } from 'node:path';
+import type { Proposal } from './project.ts';
 
 /** Godot with Blender. Change the tag whenever docker/godot changes, so everyone gets the new one. */
-export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-3';
+export const GODOT_IMAGE = 'ai-factory-godot:4.8-blender5.3-5';
 export const GODOT_FILES = join(import.meta.dirname, '..', 'docker', 'godot');
+
+/** Whether the team agreed to make this with Godot. */
+export const usesGodot = ({ stack }: Proposal) => stack.some(({ choice }) => /godot/i.test(choice));
 
 export const WINDOWS_BUILDS = join('build', 'windows');
 
@@ -23,6 +27,7 @@ export const CHOOSING_GODOT = `Choosing an engine for a game:
   work. Never plan a step or a task for making, checking or serving it.
 - The Technical Artist makes the 3D models in Blender, in the style the person asked for, or clean and
   low-poly if they didn't ask for one. No ready-made models are available.
+- The Godot image also serves the browser version. Don't add a web server or another image to it.
 - The person approves the main models in the art room before the first task starts, so tasks can use them from
   the beginning. Never plan a task for making those models. The artist can still get tasks for effects,
   animation, the world around them and smaller models.`;
@@ -40,6 +45,15 @@ export const GODOT_RULES = `How Godot games work here:
   preload("res://models/fox.glb").instantiate(). Its front faces +Z, so turn it with
   look_at(target, Vector3.UP, true). Its fixed parts are a mesh named "body", and each moving piece is a
   node with its own name and pivot. Animate those pieces in code: walking, breathing, waving, squashing.
+  Characters have a skeleton and animations instead of pieces. Play those, and never move bones or limbs in code:
+  find the AnimationPlayer with find_children("*", "AnimationPlayer", true, false)[0], set
+  get_animation("Idle").loop_mode = Animation.LOOP_LINEAR for Idle, Walk and Run, and call play(name, 0.12) to
+  blend. Match the speed of a walk to the feet, land hits in the middle of an attack, and let a death finish.
+  If models/<name>.json has a "stage", the person approved the model under that light. Show
+  it the same way, with res://look/look.gd: add Look.light_up(stage) for the sky and the light, call
+  Look.dress(model, toon) for every model, use the ground colour, and draw the game in a SubViewport that is
+  "pixelate" times smaller, enlarged without smoothing. Compare your screen with models/pictures/, because
+  a model that looks different in the game is a mistake.
   Leave models/ to the artist, with the .png files Godot puts there. Models bring their own painted textures
   and outlines, so don't replace their materials. A .glb the person gave loads the same way, with its own names and
   animations.

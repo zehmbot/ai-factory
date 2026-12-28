@@ -641,6 +641,22 @@ test('a question leaves an approved model approved, but a change is tested again
   expect(timesAsked('test')).toBe(tests + 1);
 });
 
+test('a Godot game gets the Godot image, whatever else the plan mentions', async () => {
+  const { game } = BRIEFS;
+  planGame('Fox Run', { play: ['Run'], screens: ['Start'], look: ['Warm'], say: 'Fun' });
+  special.set(game.buildPlan.answer, [
+    { stack: [...STACK, { part: 'engine', choice: 'Godot 4.8', why: 'W' }], build: ['B'], say: 'P' },
+  ]);
+  const models = [{ name: 'fox', title: 'The fox', details: 'Small' }];
+  special.set(game.splitWork.answer, [{ image: 'nginx:1.29', tasks: [], models, say: 'Go' }]);
+  const id = await factory.create('game', 'A fox who runs');
+  await reach('meeting');
+  frozen = 'art';
+  await factory.approve(id, 1);
+  await reach('art');
+  expect(project().build).toMatchObject({ image: GODOT_IMAGE, art: [{ name: 'fox' }] });
+});
+
 test('the team can finish the art without you', async () => {
   const { id } = await reachArtRoom(['fox', 'tree', 'rock']);
   await isShown('fox');

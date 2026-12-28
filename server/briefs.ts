@@ -86,7 +86,7 @@ const STYLE_RULES = `The art style:
 - The crew makes all art in code or, for 3D games, in Blender. It has no image generator, and
   can only use artwork from elsewhere if the person gives it. Judge honestly how well it can make the style:
   strong: flat, minimal, geometric, neon, low-poly 3D, toy-like, cartoon, simple pixel art and retro, and for 3D
-  games also pixel-textured or hand-painted low-poly, with or without dark outlines.
+  games also voxel art and pixel-textured or hand-painted low-poly characters, animated, with or without dark outlines.
   partly: hand-drawn, watercolour, comic, detailed or smoothly animated pixel art.
   weak: realistic, photographic, anime characters, detailed illustrations.
 - Files the person gave change this. If they cover most of what people will see, the fit is strong.
@@ -140,6 +140,8 @@ export type Brief<Answer> = {
   answer: z.ZodType<Answer>;
   /** For jobs that should stay shorter than usual. */
   limits?: { minutes: number; turns: number };
+  /** For jobs that need the best model, whoever does them. */
+  isHard?: boolean;
 };
 
 const brief = <Answer>(
@@ -179,7 +181,7 @@ function briefsFor(kind: Kind) {
       z.object({
         name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/).describe('Its file name, such as goblin'),
         title: z.string().describe('What the person reads, in one to four words'),
-        details: z.string().describe('What it is, its size in metres, how it should look, and which parts must move'),
+        details: z.string().describe('What it is, its size in metres, how it should look, and for anything alive the animations the game needs, such as Idle, Run, Attack, Hurt and Death'),
       }),
     )
     .max(6)
@@ -254,16 +256,20 @@ function briefsFor(kind: Kind) {
 else is built yet, so make only this model. No scenes, scripts or tests, and don't run the game.
 - If the person wrote to you, do what they asked and keep what they already liked. If they only asked a
   question, answer it and change nothing.
-- If they gave reference pictures, look at each one with Read before you start, and get as close to its style,
-  shapes and colours as you can.
-- Never change another model. Look at the finished ones, so this one belongs with them.
-- Before you answer, compare your last pictures with the references and the approved look once more.`,
+- If they gave a picture of this model, that picture decides everything: the way it is built, shapes,
+  proportions, pose, colours, and whether it has outlines. It wins over the approved look, the sample
+  picture and the other models. Leave out what isn't in it, such as moss or outlines. If the game needs
+  something extra, ask the person in "say" instead of adding it.
+- Work on it with compare_model: after your first good version, put it beside the picture, name the three
+  biggest differences for yourself, fix them, and compare again. Do this at least twice, and end with a
+  comparison of the final version, because the person sees that one.
+- Never change another model. Without a picture of its own, this one should look like the finished ones.`,
       z.object({
         say: z
           .string()
           .describe('What you tell the person about this model, one to three sentences. Be honest about what does not match yet'),
       }),
-      { minutes: 20, turns: 60 },
+      { minutes: 45, turns: 110 },
     ),
     buildTask: brief(
       'build',

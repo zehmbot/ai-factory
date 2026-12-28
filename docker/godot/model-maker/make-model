@@ -1,11 +1,17 @@
 #!/bin/sh
 # Prints a report, using Blender. The factory has checked the names and recipes.
 #   make-model <name>              builds models/<name>.json
+#   make-model character <name>    builds models/<name>.py, a character script
 #   make-model look <file.glb>     shows given/<file.glb>
+#   make-model compare <name> <picture> <left> <top> <right> <bottom> <turn> <tilt>
+#                                  puts part of given/<picture> beside the model
 set -e
 mkdir -p /app/models
 cd /app/models
 rm -f /tmp/model-report.json
+if [ "$1" = character ]; then
+  /opt/blender/5.3/python/bin/python3.13 -B /opt/model-maker/build_character.py "$2" >/tmp/character.log 2>&1 || { tail -n 15 /tmp/character.log; exit 1; }
+fi
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
   --python /opt/model-maker/build.py -- "$@" >/tmp/blender.log 2>&1 || { tail -n 15 /tmp/blender.log; exit 1; }
 cat /tmp/model-report.json

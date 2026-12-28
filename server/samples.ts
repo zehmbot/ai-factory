@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Brief } from './briefs.ts';
 import type { Outside } from './factory.ts';
 import { GIVEN } from './given-files.ts';
-import { GODOT_IMAGE, GODOT_RULES } from './godot.ts';
+import { GODOT_IMAGE, GODOT_RULES, usesGodot } from './godot.ts';
 import type { Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
 import { lookAtModel, makeModel, MODEL_GUIDE } from './models.ts';
@@ -117,7 +117,7 @@ export class Samples {
     await writeFile(join(folder, '.gdignore'), '');
     if (existsSync(join(home, GIVEN))) await cp(join(home, GIVEN), join(folder, GIVEN), { recursive: true });
 
-    const isGodot = p.proposal!.stack.some(({ choice }) => /godot/i.test(choice));
+    const isGodot = usesGodot(p.proposal!);
     const place = { id: `${p.id}-${SAMPLE}`, folder, image: isGodot ? GODOT_IMAGE : PAGE_IMAGE };
     setWorker(p, 'art', 'working', 'Getting the paint ready');
     save(p);

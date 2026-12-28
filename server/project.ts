@@ -44,7 +44,26 @@ export type Issue = { title: string; details: string; owner: DeveloperId };
 export type Task = Issue & { kind: 'feat' | 'fix'; done: boolean };
 
 /** A 3D model the crew made. `name` is its file name, without the ending. */
-export type Model = { name: string; description: string; pictureAt: number };
+/** How a game shows its models, so the art room can show them the same way. */
+export type GameLook = {
+  /** Light in a few flat steps, as in a cartoon. */
+  toon?: boolean;
+  /** How many screen pixels one game pixel is wide. */
+  pixelate?: number;
+  sky?: string;
+  ground?: string;
+};
+
+export type Model = {
+  name: string;
+  description: string;
+  pictureAt: number;
+  /** Whether there is a picture of this version beside the user's own picture. */
+  isCompared?: boolean;
+  /** The names of its animations, for characters. */
+  animations?: string[];
+  stage?: GameLook;
+};
 
 /** `files` are the names of files that came with the message. */
 export type Message = { who: Seat; text: string; files?: string[] };

@@ -422,6 +422,125 @@ def paint(pieces, recipe, materials, name):
                 piece.data.materials[slot] = finish
 
 
+# One flat colour for every face, or for every cube of voxel art
+
+
+RAYS = [
+    Vector((math.cos(turn) * math.sin(lean), math.sin(turn) * math.sin(lean), math.cos(lean)))
+    for lean in (0.35, 0.8, 1.2)
+    for turn in (0.4, 1.5, 2.5, 3.5, 4.6, 5.6)
+]
+TONES = 18
+
+
+def how_hidden(places, directions, solid, reach):
+    """How much of the view from every face is blocked by the model itself, from 0 to 1."""
+    hidden = np.zeros(len(places))
+    for i, (place, away) in enumerate(zip(places, directions)):
+        away = Vector(away)
+        turn = away.to_track_quat("Z", "Y")
+        start = Vector(place) + away * reach * 0.01
+        hidden[i] = sum(solid.ray_cast(start, turn @ ray, reach)[0] is not None for ray in RAYS) / len(RAYS)
+    return hidden
+
+
+def paint_facets(pieces, recipe, materials, name):
+    """Every face points at one pixel of a small palette, so colours stay flat and edges razor sharp."""
+    from mathutils.bvhtree import BVHTree
+
+    wanted, specs = recipe["texture"], recipe["materials"]
+    seed, shade = wanted.get("seed", 1), wanted.get("shading", 0.6)
+    keys = {materials[key].name: key for key, spec in specs.items() if spec.get("opacity", 1) == 1}
+    corners, faces, middles, directions, owners, cubes = [], [], [], [], [], []
+    for piece in pieces:
+        first = len(corners)
+        corners += [piece.matrix_world @ v.co for v in piece.data.vertices]
+        turn = piece.matrix_world.to_3x3()
+        numbers = piece.data.attributes.get("cube")
+        for face in piece.data.polygons:
+            faces.append([first + v for v in face.vertices])
+            middles.append(piece.matrix_world @ face.center)
+            directions.append((turn @ face.normal).normalized())
+            material = piece.data.materials[face.material_index]
+            owners.append(keys.get(material.name) if material else None)
+            number = numbers.data[face.index].value if numbers else 0
+            # Faces that belong to no cube count as one each.
+            cubes.append(number or -len(faces))
+    middles, directions = np.array(middles), np.array(directions)
+    span = float(np.linalg.norm(np.ptp(np.array(corners), axis=0)))
+    hidden = how_hidden(middles, directions, BVHTree.FromPolygons(corners, faces), span * 0.1)
+    p = np.stack((middles[:, 0], middles[:, 2], -middles[:, 1]), axis=-1)
+    n = np.stack((directions[:, 0], directions[:, 2], -directions[:, 1]), axis=-1)
+    # A little inside, so marks and patterns see the cube and not its side.
+    inner = p - n * min((group["size"] for group in recipe.get("voxels", {}).values()), default=0) / 2
+    owners, cubes = np.array(owners, dtype=object), np.array(cubes)
+    chance = dice(np.stack((cubes, cubes // 7919, cubes * 0), -1), seed)
+    painted = np.array([owner is not None for owner in owners])
+
+    color, light = np.zeros_like(p), np.zeros(len(p))
+    surface, glow = np.zeros_like(p), np.zeros_like(p)
+    used = {key for key in keys.values()}
+    strongest = max((specs[key].get("glow", 0) for key in used), default=0)
+    for i, key in enumerate(specs):
+        here = owners == key
+        if not here.any():
+            continue
+        spec = specs[key]
+        lightness, second = PATTERNS[spec.get("pattern", "plain")](inner[here] / max(spec.get("grain", span / 14), SMALLEST_FEATURE), n[here], seed + i * 17)
+        color[here] = srgb(spec["color"])
+        if "second" in spec:
+            share = np.asarray(second, dtype=float) if spec.get("pattern", "plain") != "plain" else (dice(np.stack((cubes[here], cubes[here] * 0 + 3, cubes[here] // 104729), -1), seed) > 0.7) * 1.0
+            color[here] += (srgb(spec["second"]) - color[here]) * share[..., None]
+        light[here] = lightness * spec.get("contrast", 0.5) * 0.6
+        surface[here] = (0, spec.get("roughness", 0.8), spec.get("metalness", 0))
+        glow[here] = srgb(spec["color"]) * (spec.get("glow", 0) / strongest if strongest else 0)
+    for i, mark in enumerate(recipe.get("marks", ())):
+        spec = specs[mark["material"]]
+        here = in_mark(mark, inner, seed + 100 + i) & painted
+        if mark.get("on"):
+            here &= owners == mark["on"]
+        color[here] = srgb(spec["color"])
+        light[here] = 0
+        surface[here] = (0, spec.get("roughness", 0.8), spec.get("metalness", 0))
+        glow[here] = srgb(spec["color"]) * (spec.get("glow", 0) / strongest if strongest else 0)
+
+    variety = (chance - 0.5) * wanted.get("variety", 0.4)
+    light += variety + shade * (n[:, 1] * 0.12 - hidden * 0.75)
+    light = np.where(glow.max(-1) > 0, variety, light)
+    color = tone(color, np.rint(light * TONES) / TONES)
+
+    colors = np.rint(np.concatenate((color, surface, glow), axis=-1).clip(0, 1) * 255).astype(np.uint8)
+    palette, chosen = np.unique(colors[painted], axis=0, return_inverse=True)
+    side = 2 ** max(2, math.ceil(math.log2(max(1, len(palette))) / 2))
+    pixels = np.zeros((side * side, 9))
+    pixels[: len(palette)] = palette / 255
+    pixels = pixels.reshape(side, side, 9)
+    finish = finished(
+        f"{name}-paint",
+        {
+            "color": new_picture(f"{name}-color", pixels[..., :3]),
+            "surface": new_picture(f"{name}-surface", pixels[..., 3:6], is_data=True),
+            "glow": new_picture(f"{name}-glow", pixels[..., 6:]) if glow.any() else None,
+        },
+        True,
+        strongest if glow.any() else 0,
+    )
+    spots = np.zeros(len(p), dtype=int)
+    spots[painted] = chosen.ravel()
+    at = 0
+    for piece in pieces:
+        mesh = piece.data
+        layer = mesh.uv_layers.get("paint") or mesh.uv_layers.new(name="paint")
+        for face in mesh.polygons:
+            place = ((spots[at] % side + 0.5) / side, (spots[at] // side + 0.5) / side)
+            for loop in face.loop_indices:
+                layer.uv[loop].vector = place
+            at += 1
+        for slot, material in enumerate(mesh.materials):
+            if material and material.name in keys:
+                mesh.materials[slot] = finish
+
+
 # Outlines
 
 

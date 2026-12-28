@@ -11,8 +11,8 @@ import { canChooseFolder } from './choose-folder.ts';
 import { CREWS, type DeveloperId, type Kind, type RoleId } from './crews.ts';
 import { Desks } from './desks.ts';
 import { GIVEN, keepFile, moveFiles } from './given-files.ts';
-import { GODOT_IMAGE, makeWindowsGame, WINDOWS_BUILDS } from './godot.ts';
-import { lookAtModel, makeModel, MODEL_GUIDE, modelFile, pictureOf, viewsOf } from './models.ts';
+import { GODOT_IMAGE, makeWindowsGame, usesGodot, WINDOWS_BUILDS } from './godot.ts';
+import { compareModel, lookAtModel, makeModel, MODEL_GUIDE, modelFile, PICTURES, type Side } from './models.ts';
 import { gitHistory, type History } from './history.ts';
 import { isInside, type Kit } from './kit.ts';
 import { LiveApp } from './live-app.ts';
@@ -24,6 +24,7 @@ import {
   type ArtPiece,
   type Build,
   type Energy,
+  type GivenFile,
   type Issue,
   type Message,
   type Project,
@@ -299,10 +300,18 @@ export class Factory {
     return this.#outside.history.accounts();
   }
 
-  modelPicture(id: string, name: string, fromAllSides = false) {
+  modelPicture(id: string, name: string, side: Side = 'corner') {
     const { folder, build } = this.#find(id);
     if (!build?.models?.some((model) => model.name === name)) return null;
-    const file = join(folder!, fromAllSides ? viewsOf(name) : pictureOf(name));
+    const file = join(folder!, PICTURES[side](name));
+    return isInside(folder!, file) ? file : null;
+  }
+
+  /** The model itself, to turn it around in the art room. */
+  modelFile(id: string, name: string) {
+    const { folder, build } = this.#find(id);
+    if (!build?.models?.some((model) => model.name === name)) return null;
+    const file = join(folder!, modelFile(name));
     return isInside(folder!, file) ? file : null;
   }
 
@@ -464,18 +473,20 @@ export class Factory {
 
   readonly #splitWork: Step = async (p, signal) => {
     const answer = await this.#work(p, 'cto', 'Splitting up the work', BRIEFS[p.kind].splitWork, signal);
-    setWorker(p, 'cto', 'working', `Getting ${answer.image} ready`);
+    // Models can only be made in the Godot image, so an agreed Godot game always gets that one.
+    const image = usesGodot(p.proposal!) ? GODOT_IMAGE : answer.image;
+    setWorker(p, 'cto', 'working', `Getting ${image} ready`);
     this.#save(p);
-    await this.#outside.workshop.prepare(answer.image);
+    await this.#outside.workshop.prepare(image);
     p.build = {
-      image: answer.image,
+      image,
       tasks: answer.tasks.map((task) => ({ ...task, kind: 'feat', done: false })),
       round: 1,
       tested: false,
       reviewed: false,
       issues: [],
       pictureAt: null,
-      ...(answer.image === GODOT_IMAGE && { art: artPieces((answer.models as PlannedPiece[] | undefined) ?? []) }),
+      ...(image === GODOT_IMAGE && { art: artPieces((answer.models as PlannedPiece[] | undefined) ?? []) }),
     };
     this.#finish(p, 'cto', answer.say, 'Handed out the work');
   };
@@ -496,7 +507,7 @@ export class Factory {
         kit.model = async (wanted) =>
           wanted === name ? model!(name) : { text: `Make only "${name}" now.`, sheet: null, model: null };
         const { task, ...rest } = BRIEFS.game.model;
-        const brief = { ...rest, task: [task, pieceTask(piece), MODEL_GUIDE].join('\n\n') };
+        const brief = { ...rest, task: [task, pieceTask(piece), MODEL_GUIDE].join('\n\n'), isHard: true };
         const doing = isNew ? `Making the model: ${title}` : `Answering you about: ${title}`;
         const { say } = await this.#work(p, 'art', doing, brief, signal, kit);
         const after = this.#pictureTime(p, name);
@@ -541,10 +552,20 @@ export class Factory {
 
   #artistKit(p: Project, kit: Kit): Kit {
     const run = kit.run!;
-    const given = p.files.filter(({ kind }) => kind === 'model').map(({ name }) => name);
+    const givenOf = (wanted: GivenFile['kind']) => p.files.filter(({ kind }) => kind === wanted).map(({ name }) => name);
+    const [given, pictures] = [givenOf('model'), givenOf('picture')];
     return {
       ...kit,
       model: (name) => this.#makeModel(p, name, run),
+      ...(pictures.length > 0 && {
+        compare: async (comparison) => {
+          const made = await compareModel(p.folder!, comparison, pictures, run);
+          const model = p.build!.models?.find(({ name }) => name === comparison.name);
+          if (made.sheet && model) model.isCompared = true;
+          this.#save(p);
+          return made;
+        },
+      }),
       ...(given.length > 0 && { look: (name) => lookAtModel(p.folder!, given, name, run) }),
     };
   }
@@ -676,7 +697,7 @@ export class Factory {
     p: Project,
     role: RoleId,
     doing: string,
-    { name, task, answer, limits }: Brief<Answer>,
+    { name, task, answer, limits, isHard }: Brief<Answer>,
     signal: AbortSignal,
     kit?: Kit,
   ) {
@@ -698,6 +719,7 @@ export class Factory {
           cwd: this.#data,
           effort,
           limits,
+          isHard,
           kit,
           signal,
           onActivity: (text) => show('working', text),

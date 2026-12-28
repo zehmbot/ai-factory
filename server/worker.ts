@@ -22,7 +22,7 @@ const BUILDING = { minutes: 40, turns: 120 };
 const OPUS = 'claude-opus-5-6';
 const SONNET = 'claude-sonnet-5-6';
 
-/** Everyone else works with Sonnet. */
+/** Everyone else works with Sonnet, except on hard jobs. */
 const OPUS_ROLES = new Set<RoleId>(['cto', 'review']);
 
 export type Job<Answer> = {
@@ -32,6 +32,8 @@ export type Job<Answer> = {
   answer: z.ZodType<Answer>;
   cwd: string;
   limits?: { minutes: number; turns: number };
+  /** For jobs that need the best model, whoever does them. */
+  isHard?: boolean;
   /** Given when the job is about files. */
   kit?: Kit;
   signal: AbortSignal;
@@ -57,7 +59,7 @@ export const runWorker: RunWorker = async (job) => {
       prompt: job.prompt,
       options: {
         systemPrompt: await readFile(join(import.meta.dirname, 'roles', `${job.role}.md`), 'utf8'),
-        model: OPUS_ROLES.has(job.role) ? OPUS : SONNET,
+        model: job.isHard || OPUS_ROLES.has(job.role) ? OPUS : SONNET,
         effort: job.effort,
         cwd: job.cwd,
         tools: searching,
@@ -125,6 +127,8 @@ function describe({ message }: SDKAssistantMessage, folder = '') {
         return [`Trying the app${input.path ? ` at ${input.path}` : ''}`];
       case 'mcp__workshop__make_model':
         return [`Making a 3D model: ${input.name}`];
+      case 'mcp__workshop__compare_model':
+        return ['Comparing it with your picture'];
       case 'mcp__workshop__look_at_model':
         return [`Looking at ${input.name}`];
       case 'StructuredOutput':
