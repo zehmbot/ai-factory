@@ -107,7 +107,7 @@ const tryAppTool = (app: LiveApp) =>
       read: z
         .string()
         .optional()
-        .describe('JavaScript to read from the page afterwards, such as document.title'),
+        .describe('JavaScript to read from the page afterwards, such as document.title. A plain value, nothing to wait for'),
       cover: z.boolean().optional().describe('Use the last picture to show the project to the person'),
     },
     async (visit) => {

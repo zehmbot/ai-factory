@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { makeSounds } from '../server/sounds.ts';
+import { makeSounds, sortFiles } from '../server/sounds.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'sounds-'));
 mkdirSync(join(folder, 'sounds', 'pictures'), { recursive: true });
@@ -18,6 +18,24 @@ test('the worker gets the numbers, the problems and a picture', async () => {
   expect(made.text).toContain('Fix: It is almost silent.');
   expect(made.picture?.toString()).toBe('png');
   expect(made.files).toEqual([{ of: 'punch', file: 'punch-1.wav' }]);
+});
+
+const madeOf = (of: string, ...files: string[]) => files.map((file) => ({ of, file }));
+
+test('files find their sound, however the script names it', () => {
+  // Two planned sounds, made as the layers of one song.
+  const layers = madeOf('pirate', 'pirate-calm.ogg', 'pirate-chase.ogg');
+  expect([...sortFiles(['pirate-calm', 'pirate-chase'], layers)]).toEqual([
+    ['pirate-calm', ['pirate-calm.ogg']],
+    ['pirate-chase', ['pirate-chase.ogg']],
+  ]);
+  // One planned song with its layers, and effects whose names begin alike.
+  expect(sortFiles(['pirate'], layers).get('pirate')).toEqual(['pirate-calm.ogg', 'pirate-chase.ogg']);
+  const hits = [...madeOf('hit', 'hit-1.wav', 'hit-2.wav'), ...madeOf('hit-hard', 'hit-hard-1.wav'), ...madeOf('extra', 'extra.wav')];
+  expect([...sortFiles(['hit', 'hit-hard'], hits)]).toEqual([
+    ['hit', ['hit-1.wav', 'hit-2.wav']],
+    ['hit-hard', ['hit-hard-1.wav']],
+  ]);
 });
 
 test('a bad name or a missing script never runs, and a broken script is explained', async () => {

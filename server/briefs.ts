@@ -50,6 +50,7 @@ const GAME_RULES = `Rules for games:
 - window.game.state() returns the facts a tester needs: the current screen, score, lives, and where
   the player and nearby things are.
 - In try_app a game stands still between your calls. Time only passes during "hold" and "wait".
+  So "read" and "until" can't wait for a timer, a frame or a promise, and the frame rate can't be measured there.
   To play well, wait "until" window.game.state() shows the right moment, act, and repeat with
   "times". Use several pictures to judge movement.`;
 
@@ -202,7 +203,7 @@ function briefsFor(kind: Kind) {
     )
     .max(18)
     .describe(
-      'Only for games made with Godot, otherwise empty. Every sound the game needs, for the person to approve before anything is built: six to fourteen effects, and one or two pieces of music',
+      'Only for games made with Godot, otherwise empty. Every sound the game needs, for the person to approve before anything is built: six to fourteen effects, and one or two pieces of music. Music that changes with the action, such as calm and battle, is one piece with layers, not two',
     );
   const uiScreens = z
     .array(

@@ -1,10 +1,12 @@
 /** A real browser the workers use to try what they built. */
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { Trouble } from './trouble.ts';
 
 const ACTION_LIMIT_MS = 5000;
 const GAME_LOAD_LIMIT_MS = 30_000;
+const READ_LIMIT_MS = 5000;
 const SETTLE_MS = 400;
 const LONGEST_WAIT_MS = 60_000;
 const MAX_TIMES = 100;
@@ -98,9 +100,25 @@ export async function openAppBrowser(
   };
 }
 
+/** A promise that needs a timer or a frame never ends while time stands still, and Playwright would wait forever. */
+async function ask(page: Page, expression: string): Promise<unknown> {
+  const giveUp = new AbortController();
+  const tooLate = sleep(READ_LIMIT_MS, null, { signal: giveUp.signal }).then(() => {
+    throw new Error(
+      'It gave no answer within 5 seconds. In a game, time stands still while you read, so timers and frames never ' +
+        'come. Let time pass with a “wait” action, then read a plain value.',
+    );
+  });
+  try {
+    return await Promise.race([page.evaluate(expression), tooLate]);
+  } finally {
+    giveUp.abort();
+  }
+}
+
 /** Runs inside the app's own page, which can do no more than the app itself. */
 const evaluate = (page: Page, expression: string) =>
-  page.evaluate(expression).then(
+  ask(page, expression).then(
     (value) => (JSON.stringify(value) ?? 'undefined').slice(0, MAX_TEXT),
     (error: Error) => `Could not read it: ${error.message.split('\n')[0]}`,
   );
@@ -132,7 +150,7 @@ async function perform(page: Page, action: Action, pass: (ms: number) => Promise
 async function waitUntil(page: Page, until: string, ms: number, pass: (ms: number) => Promise<void>) {
   /* oxlint-disable no-await-in-loop -- one frame at a time, to stop at the right one */
   for (let passed = 0; passed < ms; passed += FRAME_MS) {
-    if (await page.evaluate(until)) return;
+    if (await ask(page, until)) return;
     await pass(FRAME_MS);
   }
   /* oxlint-enable no-await-in-loop */

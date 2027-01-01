@@ -44,7 +44,7 @@ import {
 } from './project.ts';
 import { newProject, setWorker, specFile, stopWorker, upgrade } from './records.ts';
 import { SAMPLE_PICTURE, Samples } from './samples.ts';
-import { makeSounds, scriptOf, SOUND_GUIDE, soundPath, type SoundFile } from './sounds.ts';
+import { makeSounds, scriptOf, sortFiles, SOUND_GUIDE, soundPath, type SoundFile } from './sounds.ts';
 import {
   copyScreens, makePictures, photograph, prepareScreens, printOf, SCREENS, screenAddress, screenPicture, UI_GUIDE,
 } from './screens.ts';
@@ -642,8 +642,13 @@ export class Factory {
         const run: NonNullable<Kit['run']> = (command) => this.#outside.workshop.run(placeOf(p), command, signal);
         const kit = this.#soundKit(p, { ...this.#readingKit(p), canEdit: true, run });
         const { sounds } = kit;
-        kit.sounds = async (wanted) =>
-          wanted === script ? sounds!(script) : { text: `Work only on "${script}" now.`, picture: null, files: [] };
+        kit.sounds = async (wanted) => {
+          if (wanted !== script) return { text: `Work only on "${script}" now.`, picture: null, files: [] };
+          const made = await sounds!(script);
+          const missing = due.filter(({ files }) => files.length === 0).map(({ name }) => name);
+          if (missing.length === 0) return made;
+          return { ...made, text: `${made.text}\nStill missing: ${missing.join(', ')}. Use exactly these names for the effects, songs or files.` };
+        };
         const { task, ...rest } = BRIEFS.game.sounds;
         const brief = { ...rest, task: [task, soundsTask(due), SOUND_GUIDE].join('\n\n'), isHard: true };
         const doing = isNew ? `Making the ${script === 'music' ? 'music' : 'sound effects'}` : 'Answering you about the sounds';
@@ -743,9 +748,11 @@ export class Factory {
 
   /** Notes which sounds really changed. One script makes many, and most of them stay as they were. */
   async #keepSounds(p: Project, made: SoundFile[]) {
-    for (const piece of p.build!.sounds ?? []) {
-      const files = made.filter(({ of }) => of === piece.name).map(({ file }) => file);
-      if (files.length === 0) continue;
+    const sounds = p.build!.sounds ?? [];
+    const sorted = sortFiles(sounds.map(({ name }) => name), made);
+    for (const piece of sounds) {
+      const files = sorted.get(piece.name);
+      if (!files) continue;
       const print = createHash('sha256');
       // oxlint-disable-next-line no-await-in-loop -- in the order of the files
       for (const file of files) print.update(await readFile(join(p.folder!, soundPath(file))).catch(() => file));

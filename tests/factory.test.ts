@@ -801,6 +801,29 @@ test('the Sound Designer answers you while the artist is still busy', async () =
   expect(() => factory.leaveSoundsToTeam(id)).toThrow('no sounds to finish');
 });
 
+test('the Sound Designer hears about a missing sound while still working', async () => {
+  const { id } = await reachSoundRoom();
+  await allMade();
+  const usualRun = vi.mocked(outside.workshop.run).getMockImplementation()!;
+  const told: string[] = [];
+  outside.runWorker = async (job) => {
+    if (job.role === 'sound') {
+      soundOf('hit').files = [];
+      vi.mocked(outside.workshop.run).mockResolvedValueOnce({ ok: true, output: '[]' });
+      told.push((await job.kit!.sounds!('effects')).text);
+      vi.mocked(outside.workshop.run).mockImplementation(usualRun);
+      told.push((await job.kit!.sounds!('effects')).text);
+    }
+    return fakeWorker(job);
+  };
+  special.set(BRIEFS.game.sounds.answer, [{ answers: [] }]);
+  factory.sendAbout(id, 'sounds', 'hit', 'Again');
+  await vi.waitFor(() => expect(told).toHaveLength(2));
+  expect(told[0]).toContain('Still missing: hit');
+  expect(told[1]).not.toContain('Still missing');
+  await vi.waitFor(() => expect(isReadyForYou(soundOf('hit')) || soundOf('hit').status === 'approved').toBe(true));
+});
+
 test('a sound that was never made stops the work with a reason', async () => {
   const { id } = await reachSoundRoom();
   await allMade();

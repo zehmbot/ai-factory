@@ -32,6 +32,21 @@ export const soundPath = (file: string) => join(SOUNDS, file);
 /** The script that makes them. */
 export const scriptOf = ({ kind }: Pick<SoundPiece, 'kind'>) => (kind === 'music' ? 'music' : 'effects');
 
+/**
+ * Which files belong to which sound. Usually a script uses the planned name. But two planned sounds can also be
+ * layers of one song, "pirate" with "calm" and "chase", and then only the files are called pirate-calm and pirate-chase.
+ */
+export function sortFiles(names: string[], made: SoundFile[]) {
+  const sorted = new Map<string, string[]>();
+  for (const { of, file } of made) {
+    const stem = file.replace(/\.\w+$/, '');
+    const fits = names.filter((name) => stem === name || stem.startsWith(`${name}-`)).toSorted((a, b) => b.length - a.length);
+    const owner = names.includes(of) ? of : fits[0];
+    if (owner) sorted.set(owner, [...(sorted.get(owner) ?? []), file]);
+  }
+  return sorted;
+}
+
 const failed = (text: string): MadeSounds => ({ text, picture: null, files: [] });
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 

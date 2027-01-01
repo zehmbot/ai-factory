@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { openAppBrowser } from '../server/browser.ts';
+import { LiveApp } from '../server/live-app.ts';
+import { AppDidNotStart } from '../server/workshop.ts';
 
 /** A dot that moves right at 100 pixels a second while the key is down. */
 const GAME = `<h1>Dot</h1><script>
@@ -56,3 +58,29 @@ test('a game stands still until the player acts', async () => {
   await expect(browser.visit({ path: 'https://example.com' })).rejects.toThrow('Stay inside');
   await browser.close();
 }, 20_000);
+
+test('reading something that needs time to pass ends with an explanation', async () => {
+  const browser = await openAppBrowser(address, { frozen: true });
+  const nextFrame = 'new Promise((done) => requestAnimationFrame(done))';
+  const { read } = await browser.visit({ path: '/', read: nextFrame });
+  expect(read).toContain('time stands still');
+  const { errors } = await browser.visit({ actions: [{ do: 'wait', until: nextFrame, ms: 100 }] });
+  expect(errors[0]).toContain('time stands still');
+  // The page still works afterwards.
+  expect((await browser.visit({ read: 'game.state().screen' })).read).toBe('"play"');
+  await browser.close();
+}, 30_000);
+
+test('an app that is stuck is closed, and the next visit starts afresh', async () => {
+  const app = new LiveApp({
+    start: async () => address,
+    openBrowser: (at) => openAppBrowser(at, { frozen: true }),
+    onCover: () => {},
+    visitLimitMs: 4000,
+  });
+  await app.visit({ path: '/' });
+  const stuck = app.visit({ actions: [{ do: 'wait', ms: 100, until: '(() => { for (;;); })()' }] });
+  await expect(stuck).rejects.toThrow(AppDidNotStart);
+  expect((await app.visit({ read: 'game.state().screen' })).read).toBe('"play"');
+  await app.close();
+}, 30_000);
